@@ -200,7 +200,16 @@ Expected: `no leaks found`, and only GitHub no-reply addresses.
 
 - [ ] **Step 2: Check history, issues, pull requests and workflow logs for Azure IDs and personal details**
 
-Search the clone's history (`git log --all -p`), issue and pull request bodies and comments, and every workflow run's log for GUIDs, email addresses, phone numbers and local user folder paths. Expected: only synthetic examples and no-reply addresses.
+Search the clone's history (`git log --all -p`), issue and pull request bodies and comments with their edit history, and every workflow run's log for GUIDs, email addresses, phone numbers and local user folder paths. GitHub keeps earlier versions of edited text, and they are public too:
+
+```bash
+gh api graphql -f query='{ repository(owner: "davidderf", name: "downs-shipping-demo") {
+  issues(first: 100) { nodes { number userContentEdits(first: 50) { nodes { diff } } comments(first: 50) { nodes { userContentEdits(first: 20) { nodes { diff } } } } } }
+  pullRequests(first: 50) { nodes { number userContentEdits(first: 50) { nodes { diff } } comments(first: 50) { nodes { userContentEdits(first: 20) { nodes { diff } } } } } }
+} }'
+```
+
+Expected: only synthetic examples, no-reply addresses, and random IDs from GitHub's runners. Repeat this step after opening or editing the pull request.
 
 - [ ] **Step 3: Stop if anything was found**
 
