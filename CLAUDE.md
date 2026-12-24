@@ -9,14 +9,14 @@ Project context: @docs/references/project-context.md
 
 ## Security
 
-- What must never be logged, including PHI, PII and secrets: see [Logging](#logging).
-- NEVER leak PHI including but not limited to system constructed URLs, logs, redirects, internal API paths, referrer headers, analytics event properties, error response bodies, or stack traces.
+- What must never be logged, including PII and secrets: see [Logging](#logging).
+- NEVER leak customer PII (e.g., sender and recipient names, addresses, emails and phone numbers) including but not limited to system constructed URLs, logs, redirects, internal API paths, referrer headers, analytics event properties, error response bodies, or stack traces.
 - NEVER hardcode secrets
 - NEVER ask the developer to paste a credential into the chat including but not limited to API tokens, access keys, OAuth client secrets. Hand them the local command to set it themselves and wait for confirmation. Applies even if the developer volunteers.
-- All PHI is encrypted at rest and in transit.
+- All PII is encrypted at rest and in transit.
 - Parametrized queries only (EF core handles this - no raw SQL).
 - Validate all external input at API boundary.
-- Specs, plans, test fixtures, commit messages, and PR descriptions use synthetic data only - never real or realistic PHI.
+- Specs, plans, test fixtures, commit messages, and PR descriptions use synthetic data only - never real or realistic PII.
 - All endpoints require authentication by default.
 - Guard access by **role**. Roles have a single source of truth.
 
@@ -24,9 +24,9 @@ Project context: @docs/references/project-context.md
 
 Logs are for troubleshooting and observability (alerting).
 
-- NEVER log PHI, PII, secrets, credentials, or other sensitive data, including but not limited to ILogger, console.log, and error messages. Log identifiers that a human partner with the right access can look up. An identifier that is itself sensitive (e.g., a medical record number or email address) is not logged: use the internal ID.
+- NEVER log PII, secrets, credentials, or other sensitive data, including but not limited to ILogger, console.log, and error messages. Log identifiers that a human partner with the right access can look up. An identifier that is itself sensitive (e.g., an email address or phone number) is not logged: use the internal ID.
 - Never log request or response bodies. For a credential, or a header that could carry sensitive data (e.g., `Authorization`, `Cookie`), log only whether it is present and as expected (e.g., `HasCredential`, `IsBearerScheme`), never any part of its value. A malformed header can put the credential in an unexpected part, such as the scheme.
-- Log the route pattern (`/appointments/:id`), never the URL.
+- Log the route pattern (`/shipments/:id`), never the URL.
 - Framework and library logs follow the same rules. Filter or turn off any that could write sensitive data (e.g., EF Core's `SaveChangesFailed` event, ASP.NET Core's unhandled exception log, and its request path, including the `RequestPath` scope).
 - Write each message for a human partner, with the identifiers that matter.
 - Structured logging only: message templates with named placeholders, never string interpolation or concatenation of values. Splitting a long constant template across lines is fine.
@@ -53,17 +53,17 @@ Default minimum level, which configuration can lower in production when troubles
 | Deployed non-production (e.g., dev, test) | Information |
 | Production                                | Warning     |
 
-| Situation                                                          | Level       | Log                                                                                                                                |
-| ------------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Endpoint entered                                                   | Debug       | `"Getting appointment {AppointmentId}"`                                                                                            |
-| Reminder goes by SMS because of a preference                       | Information | `"Sending reminder {ReminderId} by {Channel}"`                                                                                     |
-| SMS times out, code falls back to email                            | Warning     | Exception object + `"SMS send failed for reminder {ReminderId}, falling back to email"`                                            |
-| Database call times out while rescheduling                         | Error       | Exception object + `"Failed to save changes to appointment {AppointmentId} while rescheduling it"`                                 |
-| Save fails on a duplicate email, code returns a "duplicate" result | Warning     | No exception object: `"Could not create patient {PatientId}, duplicate {FieldName}: {ExceptionType} at {SourceFile}:{LineNumber}"` |
-| Rejected: no context                                               | n/a         | Exception object + `"An error occurred"`                                                                                           |
-| Rejected: interpolated, not a template                             | n/a         | `$"Saved appointment {appointment.Id}"`                                                                                            |
-| Rejected: exception logged as text                                 | n/a         | `"Save failed: " + ex.Message`                                                                                                     |
-| Rejected: contains PHI                                             | n/a         | `"Saved appointment for Pat Example, DOB 1980-01-01"`                                                                              |
+| Situation                                                          | Level       | Log                                                                                                                                  |
+| ------------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Endpoint entered                                                   | Debug       | `"Getting shipment {ShipmentId}"`                                                                                                    |
+| Delivery notification goes by SMS because of a preference          | Information | `"Sending notification {NotificationId} by {Channel}"`                                                                               |
+| SMS times out, code falls back to email                            | Warning     | Exception object + `"SMS send failed for notification {NotificationId}, falling back to email"`                                      |
+| Database call times out while rerouting                            | Error       | Exception object + `"Failed to save changes to shipment {ShipmentId} while rerouting it"`                                            |
+| Save fails on a duplicate email, code returns a "duplicate" result | Warning     | No exception object: `"Could not create customer {CustomerId}, duplicate {FieldName}: {ExceptionType} at {SourceFile}:{LineNumber}"` |
+| Rejected: no context                                               | n/a         | Exception object + `"An error occurred"`                                                                                             |
+| Rejected: interpolated, not a template                             | n/a         | `$"Saved shipment {shipment.Id}"`                                                                                                    |
+| Rejected: exception logged as text                                 | n/a         | `"Save failed: " + ex.Message`                                                                                                       |
+| Rejected: contains PII                                             | n/a         | `"Saved shipment for Pat Example, pat@example.com"`                                                                                  |
 
 ## Code Discipline
 
@@ -117,7 +117,7 @@ Default minimum level, which configuration can lower in production when troubles
 | `spike/`   | Timeboxed research (issues labeled `spike`)                                                                                                            | Required     |
 | `chore/`   | Everything that doesn't fit another prefix: tooling, dependencies, config, docs, refactoring, tech debt cleanup                                        | Optional     |
 
-- Slug: lowercase kebab-case, a few words from the issue title, ASCII letters, digits and hyphens only (e.g., `feature/42-export-visit-history`, `chore/bump-prettier`). A `chore/` slug with no issue must not start with a digit, or the `issue-status` workflow reads it as an issue number (e.g., `chore/deps-bump-2026`, not `chore/2026-deps-bump`).
+- Slug: lowercase kebab-case, a few words from the issue title, ASCII letters, digits and hyphens only (e.g., `feature/42-export-shipment-history`, `chore/bump-prettier`). A `chore/` slug with no issue must not start with a digit, or the `issue-status` workflow reads it as an issue number (e.g., `chore/deps-bump-2026`, not `chore/2026-deps-bump`).
 - Create the branch from `main`, even when another branch is checked out, before writing the first file of the work.
 - After creating a branch with an issue number, push it right away (see Issue Status).
 - If the working tree has uncommitted changes, stop before switching branches and ask your human partner whether to stash or revert them.
@@ -141,11 +141,11 @@ Default minimum level, which configuration can lower in production when troubles
 
 | Situation                                   | Commit message                                                        |
 | ------------------------------------------- | --------------------------------------------------------------------- |
-| New functionality tied to issue 12          | `#12 feature: Add patient export button`                              |
+| New functionality tied to issue 12          | `#12 feature: Add shipment export button`                             |
 | Bug found while implementing issue 12       | `#12 bug: Fix export button disabled after refresh`                   |
-| Bug fix for issue 31                        | `#31 bug: Fix reminder sent twice for same visit`                     |
+| Bug fix for issue 31                        | `#31 bug: Fix notification sent twice for same scan`                  |
 | Cleanup not tied to any issue               | `task: Remove unused export helper`                                   |
-| Merging `main` into the branch for issue 12 | `Merge branch 'main' into feature/12-patient-export` (git default)    |
+| Merging `main` into the branch for issue 12 | `Merge branch 'main' into feature/12-shipment-export` (git default)   |
 | Rejected: has a body or trailer             | `#12 feature: Add export button` + blank line + `Co-Authored-By: ...` |
 | Rejected: unknown type                      | `#12 refactor: Extract export service` (use `task`)                   |
 
@@ -169,24 +169,24 @@ Default minimum level, which configuration can lower in production when troubles
 ## Testing
 
 - TDD: write failing tests FIRST, then implement.
-- Every feature: unit tests, integration tests, E2E tests.
+- Every feature: unit tests and integration tests. Add E2E tests only when the issue asks for them.
 - Every bug fix: write failing test that captures the bug, then fix.
 - 80% coverage for business logic, 100% for security-critical paths
 - xUnit for C#, Vitest for TypeScript
 
-| Layer           | Purpose                               | Dependencies                              | When to run          |
-| --------------- | ------------------------------------- | ----------------------------------------- | -------------------- |
-| **Unit**        | Pure logic, no I/O                    | None (fakes only)                         | Every build          |
-| **Integration** | Orchestration across components       | In-memory DB, fake API clients            | Every build          |
-| **E2E**         | Full pipeline with real external APIs | Real credentials (Key Vault / CI secrets) | Post-deploy pipeline |
+| Layer           | Purpose                                                         | Dependencies                                            | When to run          |
+| --------------- | --------------------------------------------------------------- | ------------------------------------------------------- | -------------------- |
+| **Unit**        | Pure logic, no I/O                                              | None (fakes only)                                       | Every build          |
+| **Integration** | Orchestration across components                                 | SQL Server in Docker (Testcontainers), fake API clients | Every build          |
+| **E2E**         | Full pipeline in a browser (Playwright) with real external APIs | Real credentials (Key Vault / CI secrets)               | Post-deploy pipeline |
 
-Write E2E tests, but do not run them locally - they run in the post-deploy pipeline.
+E2E tests live in `/tests/e2e`. When an issue asks for them, write them but do not run them locally - they run in the post-deploy pipeline.
 
 ## Project Workflow
 
 - AI-human collaboration - human is responsible for output and should have a good understanding of how the code works and how a feature accomplishes its task.
 - Designs, implementation plans, and code changes before commit are reviewed and gated by your human partner - human reviews and approves before moving to the next step.
-- Issues and PRs are reviewed on GitHub, not as local drafts: post it, give your human partner the URL, and apply their feedback to the posted issue or PR. Check for PHI and secrets before posting, because GitHub keeps the edit history.
+- Issues and PRs are reviewed on GitHub, not as local drafts: post it, give your human partner the URL, and apply their feedback to the posted issue or PR. Check for PII and secrets before posting, because GitHub keeps the edit history.
 - Never commit on your own: stage changes by path, present them, and commit only after approval.
 - Work items, bugs, and tech debt are tracked as GitHub Issues (`gh issue create`). Write task issues (new or changed behavior, spikes, tech debt) with the `writing-task-issues` skill. Write bugs (unexpected behavior) with the `writing-bug-issues` skill.
 
@@ -216,8 +216,8 @@ Write E2E tests, but do not run them locally - they run in the post-deploy pipel
 
    A change touches PHI, PII or money if any of these says so:
    - The design's `**PHI, PII or money:**` line says "Yes". Cite the line.
-   - The branch diff handles it, or existing code that the changed lines call does, whatever the design says. Cite the `file:line`. Look for patient data in entities, DTOs and API responses; personal data such as names, email addresses, phone numbers, postal addresses and government ID numbers, under any field name; and amounts, balances, payments and refunds.
-   - An adversarial finding's effect is exposed PHI or PII, or money moved wrongly, even when the failing code is not in the diff. Cite the finding.
+   - The branch diff handles it, or existing code that the changed lines call does, whatever the design says. Cite the `file:line`. Look for customer data (senders and recipients) in entities, DTOs and API responses; personal data such as names, email addresses, phone numbers, postal addresses and government ID numbers, under any field name; and amounts, balances, payments and refunds.
+   - An adversarial finding's effect is exposed PII, or money moved wrongly, even when the failing code is not in the diff. Cite the finding.
 
    A missing design or a missing line is not a "No": the diff, the code it calls and the findings decide.
 
