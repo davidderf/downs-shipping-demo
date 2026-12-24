@@ -10,7 +10,7 @@ Project context: @docs/references/project-context.md
 ## Security
 
 - What must never be logged, including PII and secrets: see [Logging](#logging).
-- NEVER leak customer PII (e.g., sender and recipient names, addresses, emails and phone numbers) including but not limited to system constructed URLs, logs, redirects, internal API paths, referrer headers, analytics event properties, error response bodies, or stack traces.
+- NEVER leak PII (e.g., sender and recipient names, addresses, emails and phone numbers) including but not limited to system constructed URLs, logs, redirects, internal API paths, referrer headers, analytics event properties, error response bodies, or stack traces.
 - NEVER hardcode secrets
 - NEVER ask the developer to paste a credential into the chat including but not limited to API tokens, access keys, OAuth client secrets. Hand them the local command to set it themselves and wait for confirmation. Applies even if the developer volunteers.
 - All PII is encrypted at rest and in transit.
