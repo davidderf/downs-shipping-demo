@@ -8,8 +8,8 @@ This file says what is being built and which decisions are already made. [CLAUDE
 
 1. Read this file, then the GitHub issue you were given and its parent feature issue.
 2. Read a feature's `docs/features/` folder only if the issue builds on that feature.
-3. Treat [Decisions](#decisions) as settled. If an issue conflicts with one, ask before designing around it.
-4. If the issue depends on an [open decision](#open-decisions), raise it during Clarification. The default there is a suggestion, not an approval.
+3. Treat everything here as settled except [Open decisions](#open-decisions). If an issue conflicts with this file, ask before designing around it.
+4. The defaults under Open decisions are not approved. If the issue depends on one, ask about it during Clarification.
 5. When a decision changes or an open one is settled, update this file in the same pull request.
 
 This file describes the target. Check the repo and its issues for what exists so far.
@@ -18,14 +18,14 @@ This file describes the target. Check the repo and its issues for what exists so
 
 **First release: the Operations Portal.** Target January 4, 2027, with no new features after January 2.
 
-| Order | Piece                                                                                                                | Release        |
-| ----- | -------------------------------------------------------------------------------------------------------------------- | -------------- |
-| 1     | Portal and API running locally in Docker with seeded data: shipment search, detail with timeline, exceptions queue   | First          |
-| 2     | Azure deployment with Terraform and GitHub Actions, and a read-only demo login                                       | First          |
-| 3     | Tracking pipeline: Queue Storage, Function and Key Vault, fed by a small script that stands in for the simulator     | First          |
-| 4     | README with a diagram, screenshots and live link, plus 3 or 4 short decision records                                 | First          |
-| 5     | SOAP customs broker, then the dashboard (on-time rate, exceptions by region), then one or two Playwright tests       | If time allows |
-| 6     | Java carrier simulator with contract tests, Angular public tracker, MCP server, AWS delivery notifications, in order | Later          |
+| Order | Piece                                                                                                                       | Release        |
+| ----- | --------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 1     | Portal and API running locally in Docker with seeded data: shipment search, detail with timeline, exceptions queue          | First          |
+| 2     | Azure deployment with Terraform and GitHub Actions, and staff sign-in with a read-only demo login and its keys in Key Vault | First          |
+| 3     | Tracking pipeline: Queue Storage and a Function, fed by a small script that stands in for the simulator                     | First          |
+| 4     | One or two Playwright tests, and a README with a diagram, screenshots and live link, plus 3 or 4 short decision records     | First          |
+| 5     | SOAP customs broker, then the dashboard (on-time rate, exceptions by region), then more Playwright tests                    | If time allows |
+| 6     | Java carrier simulator with contract tests, Angular public tracker, MCP server, AWS delivery notifications, in order        | Later          |
 
 Deploy one page and one API call to Azure early, before piece 1 is finished, to find sign-in and pipeline problems while there is time to fix them.
 
@@ -33,14 +33,39 @@ Don't build ahead for later pieces: no empty folders, placeholder projects or un
 
 ## Domain terms
 
-| Term               | Meaning                                                                                      |
-| ------------------ | -------------------------------------------------------------------------------------------- |
-| Shipment           | One package moving from a sender to a recipient, identified to people by its tracking number |
-| Carrier scan       | A raw report that a package was seen at a place and time, sent to the ingestion endpoint     |
-| Tracking event     | A validated scan saved to a shipment's history. The timeline is its list of tracking events  |
-| Shipment exception | A delayed or damaged package that staff must assign, note and resolve. Not a .NET exception  |
-| Agent, supervisor  | The two staff roles in the portal                                                            |
-| Demo login         | A read-only sign-in for people reviewing the project                                         |
+| Term               | Meaning                                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Shipment           | One package moving from a sender to a recipient, identified to people by its tracking number                         |
+| Carrier scan       | A raw report that a package was seen at a place and time, sent to the ingestion endpoint                             |
+| Tracking event     | A validated scan saved to a shipment's history. The timeline is its list of tracking events                          |
+| Shipment exception | A problem with a shipment, such as a delay or damage, that staff must assign, note and resolve. Not a .NET exception |
+| Agent              | Staff role. Takes and resolves their own exceptions                                                                  |
+| Supervisor         | Staff role. Does what an agent does, and can also assign exceptions to other people                                  |
+| Demo login         | A read-only sign-in for people reviewing the project                                                                 |
+
+### Shipment statuses
+
+| Status              | Meaning                                   |
+| ------------------- | ----------------------------------------- |
+| Label created       | Booked, not yet in our hands              |
+| Picked up           | First physical scan                       |
+| In transit          | Moving between facilities                 |
+| In customs          | Awaiting clearance                        |
+| Out for delivery    | On the delivery vehicle                   |
+| Delivered           | Final                                     |
+| Returning to sender | Undeliverable or refused, on its way back |
+| Returned            | Final                                     |
+| Cancelled           | Final. Only allowed before pickup         |
+| Lost                | Final. The package can't be found         |
+
+- An exception doesn't change the shipment's status. A delayed package is still "In transit", with an open exception beside it.
+- Arrivals, departures and failed delivery attempts are tracking events, not statuses.
+
+### Shipment exceptions
+
+- **Types:** delayed, damaged, lost, address problem, customs hold, delivery failed.
+- **Statuses:** New, Assigned, Waiting (on customer, carrier or customs), Resolved. Waiting is optional. A supervisor can reopen a resolved exception.
+- **Resolutions, one required to resolve:** delivered, rerouted, reshipped, returned, claim filed, no action needed.
 
 ## Architecture
 
@@ -99,20 +124,23 @@ Create a folder only when an issue needs it.
 
 ## Decisions
 
-| Area              | Decision                                                                                                                                                                                  |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Source and CI/CD  | GitHub only: one repo, GitHub Issues and Project, GitHub Actions. Each workflow runs only when its own folders change                                                                     |
-| Hosting           | Docker images on Azure Container Apps; the tracking processor on Azure Functions                                                                                                          |
-| Images            | GitHub Container Registry, public images. No Azure Container Registry                                                                                                                     |
-| Database          | Azure SQL Database on the free offer                                                                                                                                                      |
-| Messaging         | Azure Queue Storage. Not Service Bus. Event Grid is optional later                                                                                                                        |
-| Files             | Azure Blob Storage for shipping labels and proof-of-delivery images, when a feature needs them                                                                                            |
-| Azure access      | Managed identity with only the roles each app needs. No database passwords or storage keys                                                                                                |
-| Pipeline access   | GitHub Actions and HCP Terraform sign in to Azure with OIDC. No stored Azure client secret                                                                                                |
-| Secrets           | Key Vault for the few real ones, such as the simulator's API key. Locally, .NET user-secrets or a git-ignored `.env`. Terraform state can expose values, so set secrets outside Terraform |
-| Terraform         | One Terraform project, with state in HCP Terraform's free plan, so `terraform destroy` removes everything                                                                                 |
-| Integration tests | SQL Server in Docker through Testcontainers, not an in-memory database                                                                                                                    |
-| End-to-end tests  | In `/tests/e2e`, separate from `dotnet test`                                                                                                                                              |
+| Area              | Decision                                                                                                                                                                                                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source and CI/CD  | GitHub only: one repo ([downs-shipping-demo](https://github.com/davidderf/downs-shipping-demo)), GitHub Issues tracked in the [DOWNS GitHub Project](https://github.com/users/davidderf/projects/2), and GitHub Actions. Each workflow runs only when its own folders change |
+| Hosting           | Docker images on Azure Container Apps; the tracking processor on Azure Functions                                                                                                                                                                                             |
+| Images            | GitHub Container Registry, public images. No Azure Container Registry                                                                                                                                                                                                        |
+| Database          | Azure SQL Database on the free offer                                                                                                                                                                                                                                         |
+| Messaging         | Azure Queue Storage. Not Service Bus. Event Grid is optional later                                                                                                                                                                                                           |
+| Files             | Azure Blob Storage for shipping labels and proof-of-delivery images, when a feature needs them                                                                                                                                                                               |
+| Azure access      | Managed identity with only the roles each app needs. No database passwords or storage keys                                                                                                                                                                                   |
+| Pipeline access   | GitHub Actions and HCP Terraform sign in to Azure with OIDC. No stored Azure client secret                                                                                                                                                                                   |
+| Secrets           | Key Vault for the few real ones, such as the sign-in keys and the simulator's API key. Locally, .NET user-secrets or a git-ignored `.env`. Terraform state can expose values, so set secrets outside Terraform                                                               |
+| Terraform         | One Terraform project, with state in HCP Terraform's free plan, so `terraform destroy` removes everything                                                                                                                                                                    |
+| Integration tests | SQL Server in Docker through Testcontainers, not an in-memory database                                                                                                                                                                                                       |
+| End-to-end tests  | One or two Playwright tests for the first release, then more as time allows. They live in `/tests/e2e`, separate from `dotnet test`                                                                                                                                          |
+| Sign-in           | OAuth 2 Authorization Code Flow with PKCE, using [OpenIddict](https://github.com/openiddict/openiddict-core). ASP.NET Core Identity stores users and hashed passwords in SQL. Don't hand-write either part. The login page has a "Continue as demo reviewer" button          |
+| Sign-in keys      | OpenIddict's signing and encryption keys come from Key Vault, and ASP.NET Core's Data Protection keys are also stored outside the container. Otherwise sign-ins can break whenever the app scales to zero                                                                    |
+| Roles             | Agent and supervisor, plus the read-only demo login. See [Domain terms](#domain-terms)                                                                                                                                                                                       |
 
 ## Cost limits
 
@@ -143,18 +171,15 @@ Terraform must also:
 
 ## Open decisions
 
-| Question                                         | Suggested default                                                                                      |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| How do staff and demo users sign in?             | None yet. Settle it before the first authenticated endpoint                                            |
-| What can a supervisor do that an agent can't?    | Assign work to other people; agents take and resolve their own                                         |
-| Where does the ingestion endpoint live?          | In the Operations Portal API for the first release, protected by its own API key                       |
-| What are the shipment and exception statuses?    | Settle them in the first Shipments and Exceptions issues, then add them to Domain terms                |
-| Do exceptions open automatically from scans?     | Seeded for piece 1; automatic creation decided with the tracking pipeline                              |
-| How many shipments are seeded?                   | Enough to need indexes and paging, such as 100,000, with a smaller set for tests                       |
-| What are C# projects called?                     | `Downs.<Area>.<Name>`, such as `Downs.Modules.Shipments`                                               |
-| What is a shipment exception called in C#?       | `ExceptionCase`, because .NET reserves the `Exception` suffix for thrown types                         |
-| Where do decision records go?                    | `docs/decisions/<NNNN>-<title>.md`                                                                     |
-| Do first-release features need end-to-end tests? | CLAUDE.md says every feature does; the release plan makes them "if time allows". Settle before piece 1 |
+| Question                                     | Suggested default                                                                |
+| -------------------------------------------- | -------------------------------------------------------------------------------- |
+| Where does the ingestion endpoint live?      | In the Operations Portal API for the first release, protected by its own API key |
+| Do exceptions open automatically from scans? | Seeded for piece 1; automatic creation decided with the tracking pipeline        |
+| How many shipments are seeded?               | Enough to need indexes and paging, such as 100,000, with a smaller set for tests |
+| What are C# projects called?                 | `Downs.<Area>.<Name>`, such as `Downs.Modules.Shipments`                         |
+| Where does the user and sign-in code live?   | Its own module, such as `Users`, with its own DbContext and SQL schema           |
+| What is a shipment exception called in C#?   | `ExceptionCase`, because .NET reserves the `Exception` suffix for thrown types   |
+| Where do decision records go?                | `docs/decisions/<NNNN>-<title>.md`                                               |
 
 ## Starter kit setup
 
@@ -163,6 +188,7 @@ One-time changes to the copied template. Delete this section once they are done.
 - [ ] Add this line near the top of `CLAUDE.md`, so every session loads this file: `Project context: @docs/references/project-context.md`
 - [ ] In `CLAUDE.md`, change the health data (PHI) rules and examples to customer data (PII), but keep the literal `PHI, PII or money` line, which the skills and review agent look for.
 - [ ] In the `CLAUDE.md` testing table, change the integration layer's "In-memory DB" to "SQL Server in Docker (Testcontainers)".
+- [ ] In the `CLAUDE.md` Testing section, change "Every feature: unit tests, integration tests, E2E tests" so that E2E tests are needed only when the issue asks for them.
 - [ ] Remove the kit's own folders from `docs/features/`.
 - [ ] Replace the kit's `README.md` with one for DOWNS, keeping the credits and `LICENSE` files.
 - [ ] Turn on GitHub secret scanning and push protection.
