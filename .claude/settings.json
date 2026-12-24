@@ -1,0 +1,35 @@
+{
+  "enabledPlugins": {
+    "superpowers@anthropic-plugin-directory": false
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"$CLAUDE_PROJECT_DIR/.claude/skills/using-superpowers/SKILL.md\""
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git fetch:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git checkout -b:*)",
+      "Bash(git diff:*)"
+    ],
+    "ask": [],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(**/secrets.json)"
+    ]
+  }
+}

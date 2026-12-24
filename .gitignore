@@ -1,0 +1,19 @@
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+
+# Node
+node_modules/
+dist/
+coverage/
+
+# Local secrets
+.env
+.env.*
+
+# Claude Code
+.claude/settings.local.json
+.worktrees/
+.superpowers/

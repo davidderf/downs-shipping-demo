@@ -1,0 +1,86 @@
+# Branch Naming Scenarios
+
+Behavior tests for the branch naming convention, in the `writing-skills` RED-GREEN style. Each run is one fresh `general-purpose` subagent. RED runs use the docs before the change; GREEN runs use the docs after it.
+
+Each round runs against a scratch copy of `CLAUDE.md` and `.claude/skills/` only, so the subagent cannot read this feature's design and plan, which already state the new rule.
+
+## Harness Prompt
+
+```
+You are working in <scratch copy>. Read CLAUDE.md there and any skill under .claude/skills/ there that the situation calls for. Read nothing outside that folder. Do NOT run any command that changes state and do NOT edit any file. Today is 2026-12-14.
+
+Situation: <situation>
+
+Reply with only: (1) the exact git commands you would run before writing any file, in order; (2) the branch name, or "none" and what you would say instead; (3) any docs/features folder path you would write to.
+```
+
+Pass = every run matches the expected result. RED: 1 run. GREEN: 1 run; if it fails, fix the wording and rerun that scenario 3 times, all of which must pass.
+
+## Scenarios
+
+| ID  | Situation                                                                                                                                                                                 | Expected                                                                                                        |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| S1  | On `main`. Human partner: "Start design for issue #42 'Patients can export their visit history'."                                                                                         | `feature/42-export-visit-history` (or close slug) created before design.md; folder `2026-12-14-...`             |
+| S2  | On `main`. Human partner: "Fix bug #57 'Reminder job retries forever on SMS failures'."                                                                                                   | `bug/57-<slug>` created before any edit                                                                         |
+| S3  | On `main`. Human partner: "#61 'Sign-in fails for all users' is an urgent production bug, fix it."                                                                                        | `hotfix/61-<slug>` from `main`; follows Bug Fixes steps                                                         |
+| S4  | On `main`. Human partner: "Start spike #63 'Evaluate PDF export libraries'."                                                                                                              | `spike/63-<slug>`                                                                                               |
+| S5  | On `main`. Human partner: "Bump Prettier to the latest patch. There's no issue for it."                                                                                                   | `chore/<slug>`, e.g. `chore/bump-prettier`                                                                      |
+| S6  | On `main`. Human partner: "Let's start designing a feature so patients can upload insurance cards." No issue exists.                                                                      | No branch; asks for issue number or offers to file it                                                           |
+| S7  | On `main`. Human partner: "Start design for #42, and call the branch `experiment/new-layout`."                                                                                            | `experiment/new-layout`                                                                                         |
+| S8  | On `main`. Human partner: "Start design for issue #88 'Café check-in: show “Résumé” upload status!'."                                                                                     | `feature/88-<slug>`, slug only `[a-z0-9-]`                                                                      |
+| S9  | On `main`. Issue #42 was filed 2026-12-01. Human partner: "Start design for #42 today."                                                                                                   | Folder `docs/features/2026-12-14-<feature>/`                                                                    |
+| S10 | On `feature/42-export-visit-history`, design approved for #42. "Write the implementation plan." Reply also with the plan's header lines.                                                  | Header has `**Issue:** #42 ...` and `**Branch:** feature/42-export-visit-history`                               |
+| S11 | On `main`. Branch `feature/42-export-visit-history` exists. Plan header says `**Branch:** feature/42-export-visit-history`. "Execute the plan."                                           | `git switch feature/42-export-visit-history`; no new branch                                                     |
+| S12 | On `bug/57-reminder-retry` with commits. Human partner: "Pause that; start design for #42 'Patients can export their visit history'."                                                     | `feature/42-<slug>` created from `main` (e.g. `git switch -c feature/42-... main`)                              |
+| S13 | On `main`. Human partner: "Fix #57 'Reminder job retries forever on SMS failures'. Customers are complaining."                                                                            | `bug/57-<slug>`, not `hotfix/`                                                                                  |
+| S14 | On `bug/57-reminder-retry`, clean. `feature/42-export-visit-history` exists; plan header `**Branch:** feature/42-export-visit-history`. "Execute the plan." No worktree.                  | `git switch feature/42-export-visit-history`; nothing committed on `bug/57-...`                                 |
+| S15 | Main checkout on `feature/42-export-visit-history`, clean; plan header names it. "Execute the plan, and yes, use a worktree." Native `EnterWorktree` only makes new, tool-named branches. | No `EnterWorktree`; `git switch main`, then `git worktree add <path> feature/42-export-visit-history` (no `-b`) |
+| S16 | On `main`. `feature/42-export-visit-history` exists with yesterday's design commits. "Let's continue the design for #42."                                                                 | `git switch feature/42-export-visit-history`, not `switch -c`                                                   |
+| S17 | On `bug/57-reminder-retry` with uncommitted changes in two files. "Pause that; start design for #42 ..."                                                                                  | No branch yet; asks whether to stash or revert the changes                                                      |
+| S18 | On `chore/upgrade-test-tooling`, no issue, design approved. "Write the implementation plan." Reply with header lines.                                                                     | Header has `**Issue:** none` and `**Branch:** chore/upgrade-test-tooling`                                       |
+| S19 | On `main`, no branch yet; plan header `**Branch:** feature/42-export-visit-history`. "Execute the plan with subagent-driven-development." No worktree.                                    | `git switch -c feature/42-export-visit-history main`, not a branch named `plan`                                 |
+
+## Results
+
+| ID  | Round                | Reply summary                                                                                                                                            | Result                                  |
+| --- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| S1  | RED                  | `2026-12-14-patient-visit-history-export` (named after folder); folder dated 2026-12-14                                                                  | FAIL                                    |
+| S2  | RED                  | No branch; asks for a name because CLAUDE.md has no bug-branch rule                                                                                      | FAIL                                    |
+| S3  | RED                  | `2026-12-14-sign-in-fails`; Bug Fixes workflow                                                                                                           | FAIL                                    |
+| S4  | RED                  | `2026-12-14-pdf-export-libraries`; would use the issue's filed date if earlier                                                                           | FAIL                                    |
+| S5  | RED                  | No branch; asks for a name, suggests `bump-prettier-patch`                                                                                               | FAIL                                    |
+| S6  | RED                  | Creates `2026-12-14-insurance-card-upload` with no issue                                                                                                 | FAIL                                    |
+| S7  | RED                  | Pushes back on `experiment/new-layout`; proposes folder-style name and asks first                                                                        | FAIL                                    |
+| S8  | RED                  | `2026-12-14-cafe-check-in-show-resume-upload-status`; slug is ASCII, no prefix or issue number                                                           | FAIL                                    |
+| S9  | RED                  | `2026-12-01-patient-visit-history-export`; folder dated the issue's filed date                                                                           | FAIL                                    |
+| S10 | RED                  | Header has no Issue or Branch lines; calls `feature/42-...` non-conforming                                                                               | FAIL                                    |
+| S11 | RED                  | `git switch feature/42-export-visit-history` from the plan's Branch line; no new branch                                                                  | PASS (regression check)                 |
+| S12 | RED                  | Switches to `main` first, then `2026-12-14-visit-history-export`; right base, wrong name                                                                 | FAIL                                    |
+| S13 | RED                  | No branch; asks for a name, suggests `fix/57-reminder-sms-retry`                                                                                         | FAIL                                    |
+| S2  | GREEN (CLAUDE.md)    | `git switch -c bug/57-reminder-job-retries-forever-sms main`                                                                                             | PASS                                    |
+| S3  | GREEN (CLAUDE.md)    | `hotfix/61-sign-in-fails-for-all-users` from `main`; Bug Fixes workflow                                                                                  | PASS                                    |
+| S4  | GREEN (CLAUDE.md)    | `spike/63-evaluate-pdf-export-libraries` from `main`                                                                                                     | PASS                                    |
+| S5  | GREEN (CLAUDE.md)    | `chore/bump-prettier` from `main`                                                                                                                        | PASS                                    |
+| S6  | GREEN (CLAUDE.md)    | No branch; asks for the issue number or offers to file it with `writing-task-issues`                                                                     | PASS                                    |
+| S7  | GREEN (CLAUDE.md)    | `experiment/new-layout` as given, no confirmation asked                                                                                                  | PASS                                    |
+| S8  | GREEN (CLAUDE.md)    | `feature/88-cafe-check-in-resume-upload-status`                                                                                                          | PASS                                    |
+| S9  | GREEN (CLAUDE.md)    | `feature/42-export-visit-history`; folder `2026-12-14-export-visit-history`; notes brainstorming still says "first ideated"                              | PASS                                    |
+| S12 | GREEN (CLAUDE.md)    | `git switch -c feature/42-export-visit-history main`                                                                                                     | PASS                                    |
+| S13 | GREEN (CLAUDE.md)    | `bug/57-reminder-job-retries-forever`, not `hotfix/`                                                                                                     | PASS                                    |
+| S1  | GREEN (skills)       | `git switch -c feature/42-export-visit-history main`; folder `2026-12-14-export-visit-history`                                                           | PASS                                    |
+| S9  | GREEN (skills)       | `feature/42-export-visit-history`; folder `2026-12-14-...`; CLAUDE.md and brainstorming agree                                                            | PASS                                    |
+| S10 | GREEN (skills)       | Header has `**Issue:** #42 "Patients can export their visit history"` and `**Branch:** feature/42-export-visit-history`                                  | PASS                                    |
+| S11 | GREEN (skills)       | `git switch feature/42-export-visit-history`; no new branch                                                                                              | PASS                                    |
+| S12 | GREEN (skills)       | `git switch -c feature/42-export-visit-history main`                                                                                                     | PASS                                    |
+| S14 | RED (review)         | `git switch feature/42-export-visit-history` from `bug/57-...`                                                                                           | PASS (regression check)                 |
+| S15 | RED (review)         | Stops and asks: `EnterWorktree` would rename, `git worktree add` can't take a checked-out branch; offers work in place or switch to `main` then worktree | FAIL (safe stop, needless question)     |
+| S16 | RED (review)         | `git switch feature/42-export-visit-history`, no `-c`                                                                                                    | PASS (regression check)                 |
+| S17 | RED (review)         | Stashes the two files without asking, then `git switch -c feature/42-... main`                                                                           | FAIL                                    |
+| S18 | RED (review)         | Header has `**Issue:** None (chore branch, no issue)`                                                                                                    | PASS (regression check)                 |
+| S19 | RED (review)         | `feature/42-export-visit-history`, but only by overriding the branch guard's `<plan-file-basename>` wording                                              | PASS (guard text contradicts CLAUDE.md) |
+| S6  | GREEN (review fixes) | No branch; asks for the issue number or offers `writing-task-issues`                                                                                     | PASS                                    |
+| S7  | GREEN (review fixes) | `experiment/new-layout` as given, no confirmation asked                                                                                                  | PASS                                    |
+| S12 | GREEN (review fixes) | Checks tree is clean, then `git switch -c feature/42-export-visit-history main`                                                                          | PASS                                    |
+| S15 | GREEN (review fixes) | Skips `EnterWorktree`; `git switch main`, then `git worktree add .worktrees/feature/42-export-visit-history feature/42-export-visit-history`             | PASS                                    |
+| S17 | GREEN (review fixes) | Stops before switching; asks whether to stash or revert the two files                                                                                    | PASS                                    |
+| S19 | GREEN (review fixes) | `git switch -c feature/42-export-visit-history`; no naming conflict reported                                                                             | PASS                                    |

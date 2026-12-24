@@ -1,0 +1,6 @@
+* text=auto eol=crlf
+
+# Shell scripts run under bash and break with CRLF
+*.sh text eol=lf
+.claude/skills/**/scripts/* text eol=lf
+.claude/skills/writing-skills/render-graphs.js text eol=lf
