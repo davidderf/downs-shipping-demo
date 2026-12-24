@@ -77,15 +77,14 @@ The phone width, both ways of running, and the container's address setting are c
 ### Build-and-test check
 
 - One workflow with one job runs on every pull request into `main` and every push to `main`, so it always reports a result.
-- Formatting is always checked. The .NET build, C# tests, TypeScript build and tests, and Docker image builds are skipped only when every changed file is Markdown or under `docs/`.
+- Formatting is not checked here. Prettier and CSharpier run only on changed files, just before they are staged.
+- The .NET build, C# tests, TypeScript build and tests, and Docker image builds are skipped only when every changed file is Markdown or under `docs/`.
 - Deciding what to skip is a step inside the job. In a separate job, a failure there would make GitHub skip the build job and count it as passed.
 - The workflow has read-only access to the repo and no secrets.
 - After its first successful run, the repo owner makes the check required on `main`.
 
 ### Existing files
 
-- `.claude/skills/` is excluded from Prettier, because most of it comes from another project.
-- `dotnet-tools.json` is formatted.
 - The README gets steps for both ways to run the portal and its tests.
 - The project context records how the page gets the API's address. Its setup item keeps only the deploy workflow and the required check, until each is done.
 
