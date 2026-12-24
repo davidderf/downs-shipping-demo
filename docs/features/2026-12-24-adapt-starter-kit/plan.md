@@ -29,7 +29,7 @@
 - The Adversarial Review stops recognizing sensitive changes: the 5 exact lines remain, and the list of data to look for still covers names, emails, phones, addresses and money (Task 1, Step 4).
 - The two instruction files disagree on testing or hosting (Task 2, Step 5).
 - Workflow logs become public with the repo: they hold no secrets or personal details (Task 5, Step 2).
-- A README link fails for a visitor who isn't signed in (Task 5, Step 6).
+- A README or project context link fails for a visitor who isn't signed in (Task 5, Step 6).
 
 ---
 
@@ -206,9 +206,9 @@ Search the clone's history (`git log --all -p`), issue and pull request bodies a
 
 Tell the owner what and where, without repeating a secret's value. The repo stays private until they decide.
 
-- [ ] **Step 4: The owner checks their email settings and makes the repo public**
+- [ ] **Step 4: The owner checks their email settings and makes the repo and project board public**
 
-At <https://github.com/settings/emails>, "Keep my email addresses private" and "Block command line pushes that expose my email" are on. Then the owner runs:
+At <https://github.com/settings/emails>, "Keep my email addresses private" and "Block command line pushes that expose my email" are on. Then the owner makes the [project board](https://github.com/users/davidderf/projects/2) public, because it has its own visibility and the project context links to it, and runs:
 
 ```bash
 gh repo edit davidderf/downs-shipping-demo --visibility public --accept-visibility-change-consequences
@@ -228,7 +228,7 @@ Expected: both show `enabled`. Don't test it by pushing a secret.
 curl -s -o /dev/null -w '%{http_code}\n' https://github.com/davidderf/downs-shipping-demo
 ```
 
-Expected: `200`. Check each link in the branch's README the same way.
+Expected: `200`. Check each web link in the branch's README and project context the same way, adding `-L` to follow redirects.
 
 - [ ] **Step 7: Record the evidence and merge**
 
