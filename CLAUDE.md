@@ -5,6 +5,8 @@
 - **Frontend:** React, Vite, TypeScript
 - **Backend:** C# .NET 10, ASP.NET Core, EF Core
 
+Project context: @docs/references/project-context.md
+
 ## Security
 
 - What must never be logged, including PHI, PII and secrets: see [Logging](#logging).
