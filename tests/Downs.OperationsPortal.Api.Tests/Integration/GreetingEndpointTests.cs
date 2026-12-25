@@ -81,6 +81,26 @@ public sealed class GreetingEndpointTests : IDisposable
         Assert.DoesNotContain(logs.Entries, entry => entry.Message.Contains("do-not-log"));
     }
 
+    [Fact]
+    public async Task Greeting_AtInformationLevelInProduction_NeverLogsTheUrl()
+    {
+        using var logs = new CapturingLoggerProvider();
+        using var factory = _factory.WithWebHostBuilder(host =>
+            host.UseEnvironment("Production")
+                .UseSetting("Logging:LogLevel:Default", "Information")
+                .ConfigureLogging(logging => logging.AddProvider(logs))
+        );
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(
+            "/api/greeting?marker=do-not-log",
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Contains(logs.Entries, entry => entry.Level == LogLevel.Information);
+        Assert.DoesNotContain(logs.Entries, entry => entry.Message.Contains("do-not-log"));
+    }
+
     private static WebApplicationFactory<Program> CreateFactory(string portalOrigin) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
             host.UseSetting("PortalOrigin", portalOrigin)
