@@ -67,10 +67,14 @@ public sealed class GreetingEndpointTests : IDisposable
         Assert.False(response.Headers.Contains(AllowedOriginHeader));
     }
 
-    [Fact]
-    public void Startup_WithoutPortalOrigin_Fails()
+    [Theory]
+    [InlineData("")]
+    [InlineData("*")]
+    [InlineData("https://*")]
+    [InlineData("localhost:5173")]
+    public void Startup_WithoutWebAddressAsPortalOrigin_Fails(string portalOrigin)
     {
-        using var factory = CreateFactory(portalOrigin: "");
+        using var factory = CreateFactory(portalOrigin);
 
         var exception = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
 

@@ -1,15 +1,18 @@
 var builder = WebApplication.CreateBuilder(args);
 
-var portalOrigin = builder.Configuration["PortalOrigin"];
-if (string.IsNullOrWhiteSpace(portalOrigin))
+// Anything but a full address is refused, because "*" would let every website read the responses
+if (
+    !Uri.TryCreate(builder.Configuration["PortalOrigin"], UriKind.Absolute, out var portalAddress)
+    || (portalAddress.Scheme != Uri.UriSchemeHttp && portalAddress.Scheme != Uri.UriSchemeHttps)
+)
 {
     throw new InvalidOperationException(
-        "The PortalOrigin setting is missing. Set it to the address of the portal page."
+        "The PortalOrigin setting must be the address of the portal page, such as https://portal.example.com."
     );
 }
 
 // Browsers send the page's address without a trailing slash, and the two must match exactly
-var allowedOrigin = portalOrigin.TrimEnd('/');
+var allowedOrigin = portalAddress.GetLeftPart(UriPartial.Authority);
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy => policy.WithOrigins(allowedOrigin))
 );
