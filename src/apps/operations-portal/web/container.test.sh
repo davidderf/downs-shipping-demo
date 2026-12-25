@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: container.test.sh <image>
-# Checks the built page image: requested URLs must not reach its logs.
+# Checks the built page image: requested URLs must not reach its logs, and it must not
+# start with an unsafe API address.
 set -u
 image=$1
 
@@ -31,5 +32,14 @@ check missing-file 404 "$(request /missing)"
 check path-below-a-file 404 "$(request /index.html/below)"
 check invalid-url 400 "$(request /%00)"
 check no-url-in-logs 0 "$(docker logs "$container" 2>&1 | grep -c do-not-log)"
+
+# start_with <API address>: prints the exit code of startup. nginx -t stops after startup.
+start_with() {
+  docker run --rm -e "API_BASE_URL=$1" "$image" nginx -t >/dev/null 2>&1
+  echo $?
+}
+
+check valid-address 0 "$(start_with https://api.example.com)"
+check line-break-in-address 1 "$(start_with $'https://api.example.com\nnot a url')"
 
 exit $fail
