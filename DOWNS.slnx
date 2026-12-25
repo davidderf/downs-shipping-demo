@@ -3,6 +3,7 @@
     <Project Path="src/apps/operations-portal/api/Downs.OperationsPortal.Api.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Architecture.Tests/Downs.Architecture.Tests.csproj" />
     <Project Path="tests/Downs.OperationsPortal.Api.Tests/Downs.OperationsPortal.Api.Tests.csproj" />
   </Folder>
 </Solution>
