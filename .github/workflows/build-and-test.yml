@@ -71,3 +71,6 @@ jobs:
       - name: Build the Docker images
         if: steps.changes.outputs.needs_build != 'false'
         run: docker compose build
+      - name: Test the page image
+        if: steps.changes.outputs.needs_build != 'false'
+        run: bash src/apps/operations-portal/web/container.test.sh "$(docker compose config --images web | grep -- '-web$')"
