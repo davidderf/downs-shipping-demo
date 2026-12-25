@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -133,27 +132,5 @@ public sealed class GreetingEndpointTests : IDisposable
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/greeting");
         request.Headers.Add("Origin", origin);
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
-    }
-
-    private sealed class CapturingLoggerProvider : ILoggerProvider, ILogger
-    {
-        public ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel,
-            EventId eventId,
-            TState state,
-            Exception? exception,
-            Func<TState, Exception?, string> formatter
-        ) => Entries.Enqueue((logLevel, formatter(state, exception)));
-
-        public void Dispose() { }
     }
 }

@@ -2,4 +2,12 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Downs.OperationsPortal.Api.Tests" />
+  </ItemGroup>
+
+  <Target Name="ZipForDeployment" AfterTargets="Publish" Condition="'$(DeploymentZip)' != ''">
+    <ZipDirectory SourceDirectory="$(PublishDir)" DestinationFile="$(DeploymentZip)" Overwrite="true" />
+  </Target>
 </Project>
