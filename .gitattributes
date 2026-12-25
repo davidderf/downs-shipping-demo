@@ -4,3 +4,6 @@
 *.sh text eol=lf
 .claude/skills/**/scripts/* text eol=lf
 .claude/skills/writing-skills/render-graphs.js text eol=lf
+
+# Version managers on macOS and Linux can misread a CRLF version file
+.nvmrc text eol=lf
