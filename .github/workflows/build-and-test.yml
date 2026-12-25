@@ -1,6 +1,6 @@
 # Builds and tests every pull request into main and every push to main. The check is
 # required on main, so it has no path filters: GitHub leaves a required check pending
-# when a filter skips its workflow. Documentation-only changes skip the build steps.
+# when a filter skips its workflow. Documentation-only pull requests skip the build steps.
 name: build-and-test
 
 on:
@@ -31,10 +31,12 @@ jobs:
       - name: Check whether a build is needed
         id: changes
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # Empty on a push, which always builds: a documentation change merged after a failed
+          # build must not make main look tested.
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           needs_build=true
-          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+          if [ -n "$BASE_SHA" ]; then
             # Without --no-renames, code moved into docs/ would look like documentation
             changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD)
             needs_build=$(bash .github/scripts/needs-build.sh <<<"$changed")

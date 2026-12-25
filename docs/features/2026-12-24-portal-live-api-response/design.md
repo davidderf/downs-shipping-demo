@@ -78,7 +78,7 @@ The phone width, both ways of running, and the container's address setting are c
 
 - One workflow with one job runs on every pull request into `main` and every push to `main`, so it always reports a result.
 - Formatting is not checked here. Prettier and CSharpier run only on changed files, just before they are staged.
-- The .NET build, C# tests, TypeScript build and tests, and Docker image builds are skipped only when every changed file is Markdown or under `docs/`.
+- The .NET build, C# tests, TypeScript build and tests, and Docker image builds are skipped only for a pull request where every changed file is Markdown or under `docs/`. A push to `main` always runs them, so a documentation change merged after a failed build can't make `main` look tested.
 - Deciding what to skip is a step inside the job. In a separate job, a failure there would make GitHub skip the build job and count it as passed.
 - The workflow has read-only access to the repo and no secrets.
 - After its first successful run, the repo owner makes the check required on `main`.
