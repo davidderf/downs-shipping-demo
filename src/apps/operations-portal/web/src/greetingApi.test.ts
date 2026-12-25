@@ -30,6 +30,7 @@ describe('fetchGreeting', () => {
     ['an HTML page', () => new Response('<!doctype html><p>Hello</p>')],
     ['no message', () => Response.json({})],
     ['a message that is not text', () => Response.json({ message: 5 })],
+    ['an empty message', () => Response.json({ message: '' })],
     ['an empty reply', () => Response.json(null)],
   ])('rejects %s', async (_case, createResponse) => {
     stubFetch(createResponse())

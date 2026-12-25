@@ -18,7 +18,7 @@ export async function fetchGreeting(): Promise<string> {
   }
 
   const body: { message?: unknown } | null = await response.json()
-  if (typeof body?.message !== 'string') {
+  if (typeof body?.message !== 'string' || !body.message) {
     throw new Error('The API reply has no greeting')
   }
 
