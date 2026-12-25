@@ -1,0 +1,73 @@
+# Builds and tests every pull request into main and every push to main. The check is
+# required on main, so it has no path filters: GitHub leaves a required check pending
+# when a filter skips its workflow. Documentation-only changes skip the build steps.
+name: build-and-test
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Test the workflow script
+        run: bash .github/scripts/needs-build.test.sh
+      # A step, not a separate job: if a separate job failed, GitHub would skip this one
+      # and count the required check as passed.
+      - name: Check whether a build is needed
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          needs_build=true
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            # Without --no-renames, code moved into docs/ would look like documentation
+            changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD)
+            needs_build=$(bash .github/scripts/needs-build.sh <<<"$changed")
+          fi
+          echo "Build needed: $needs_build"
+          echo "needs_build=$needs_build" >>"$GITHUB_OUTPUT"
+      - name: Check that Docker uses the pinned Node version
+        if: steps.changes.outputs.needs_build != 'false'
+        run: |
+          if ! grep -qF "FROM node:$(cat .nvmrc)-" src/apps/operations-portal/web/Dockerfile; then
+            echo "The page's Dockerfile and .nvmrc must use the same Node version"
+            exit 1
+          fi
+      - uses: actions/setup-dotnet@v6
+        if: steps.changes.outputs.needs_build != 'false'
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v7
+        if: steps.changes.outputs.needs_build != 'false'
+        with:
+          node-version-file: .nvmrc
+      - name: Build and test C#
+        if: steps.changes.outputs.needs_build != 'false'
+        run: |
+          dotnet build
+          dotnet test --no-build
+      - name: Test and build the page
+        if: steps.changes.outputs.needs_build != 'false'
+        working-directory: src/apps/operations-portal/web
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Build the Docker images
+        if: steps.changes.outputs.needs_build != 'false'
+        run: docker compose build
