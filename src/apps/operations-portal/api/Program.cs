@@ -8,8 +8,10 @@ if (string.IsNullOrWhiteSpace(portalOrigin))
     );
 }
 
+// Browsers send the page's address without a trailing slash, and the two must match exactly
+var allowedOrigin = portalOrigin.TrimEnd('/');
 builder.Services.AddCors(options =>
-    options.AddDefaultPolicy(policy => policy.WithOrigins(portalOrigin))
+    options.AddDefaultPolicy(policy => policy.WithOrigins(allowedOrigin))
 );
 
 var app = builder.Build();

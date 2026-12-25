@@ -37,7 +37,7 @@ public sealed class GreetingEndpointTests : IDisposable
     [Fact]
     public async Task Greeting_FromPortalOrigin_IsAllowed()
     {
-        using var response = await GetGreetingFromOriginAsync(PortalOrigin);
+        using var response = await GetGreetingFromOriginAsync(_factory, PortalOrigin);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.TryGetValues(AllowedOriginHeader, out var allowedOrigins));
@@ -45,9 +45,23 @@ public sealed class GreetingEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Greeting_WhenPortalOriginSettingEndsWithSlash_AllowsPortalOrigin()
+    {
+        using var factory = CreateFactory(portalOrigin: "http://localhost:5173/");
+
+        using var response = await GetGreetingFromOriginAsync(factory, "http://localhost:5173");
+
+        Assert.True(response.Headers.TryGetValues(AllowedOriginHeader, out var allowedOrigins));
+        Assert.Equal("http://localhost:5173", Assert.Single(allowedOrigins));
+    }
+
+    [Fact]
     public async Task Greeting_FromOtherOrigin_IsNotAllowed()
     {
-        using var response = await GetGreetingFromOriginAsync("https://other.example.com");
+        using var response = await GetGreetingFromOriginAsync(
+            _factory,
+            "https://other.example.com"
+        );
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(response.Headers.Contains(AllowedOriginHeader));
@@ -106,9 +120,12 @@ public sealed class GreetingEndpointTests : IDisposable
             host.UseSetting("PortalOrigin", portalOrigin)
         );
 
-    private async Task<HttpResponseMessage> GetGreetingFromOriginAsync(string origin)
+    private static async Task<HttpResponseMessage> GetGreetingFromOriginAsync(
+        WebApplicationFactory<Program> factory,
+        string origin
+    )
     {
-        using var client = _factory.CreateClient();
+        using var client = factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/greeting");
         request.Headers.Add("Origin", origin);
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
