@@ -86,6 +86,8 @@ FAKE
 cat >"$work/bin/dotnet" <<'FAKE'
 #!/usr/bin/env bash
 commit=$(git rev-parse HEAD)
+# With this set, Git Bash gives Windows programs a /tmp path that they can't find
+[ -z "${MSYS_NO_PATHCONV:-}" ] || exit 64
 [ "$1 $2" = "publish src/apps/operations-portal/api" ] && [ -d "$2" ] || exit 64
 [[ " $* " == *" -p:SourceRevisionId=$commit "* ]] || exit 64
 zip=${!#}
@@ -196,6 +198,9 @@ image $old_image"
 
 live_versions "$new" "$old" "$new_image"
 check restore-after-web-failed 0 "$restored" '' -- "${restore[@]}"
+
+live_versions "$new" "$old" "$new_image"
+check restore-from-setup-terminal 0 "$restored" '' MSYS_NO_PATHCONV=1 -- "${restore[@]}"
 
 # Terraform replaced the API, which also lost its tag
 live_versions '' '' "$old_image"

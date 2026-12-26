@@ -18,6 +18,8 @@ seconds_between_checks=10
 
 # The CLI's progress messages include addresses that contain the subscription ID
 export AZURE_CORE_ONLY_SHOW_ERRORS=true
+# The setup guide sets this in Git Bash, where it would break the temporary paths used below
+unset MSYS_NO_PATHCONV
 
 say() {
   echo "$1" >&2
