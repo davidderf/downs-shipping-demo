@@ -5,6 +5,9 @@ declare global {
   }
 }
 
+// Long enough for an idle API to start. It also covers a reply that starts but never finishes
+const requestTimeLimitMs = 60_000
+
 export async function fetchGreeting(): Promise<string> {
   if (!window.downsConfig) {
     throw new Error('The page settings did not load')
@@ -12,6 +15,7 @@ export async function fetchGreeting(): Promise<string> {
 
   const response = await fetch(
     new URL('/api/greeting', window.downsConfig.apiBaseUrl),
+    { signal: AbortSignal.timeout(requestTimeLimitMs) },
   )
   if (!response.ok) {
     throw new Error('The API returned an error status')
