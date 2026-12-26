@@ -1,0 +1,89 @@
+# Comments on a pull request with the Azure changes that merging it would make. It changes
+# nothing: its Azure identity can only read. Skipped for forks, which can't use the secrets.
+#
+# Logs and comments are public: never print or upload a Terraform plan or state.
+name: infrastructure-preview
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - infrastructure/**
+      - '!infrastructure/**/*.md'
+      - .github/workflows/infrastructure-preview.yml
+      - .github/scripts/plan-summary.sh
+
+permissions: {}
+
+concurrency:
+  group: infrastructure-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  infrastructure-preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Don't add an environment: it changes the identity that Azure expects this job to have
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PULL_REQUEST: ${{ github.event.pull_request.number }}
+      COMMIT: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          # The wrapper copies everything Terraform prints into the step's outputs
+          terraform_wrapper: false
+      - name: Preview the Azure changes
+        # Terraform signs in to Azure itself, with these settings
+        env:
+          ARM_USE_OIDC: true
+          ARM_CLIENT_ID: ${{ secrets.AZURE_PREVIEW_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          TF_VAR_resource_group_name: ${{ vars.AZURE_RESOURCE_GROUP }}
+          TF_VAR_budget_alert_email: ${{ secrets.BUDGET_ALERT_EMAIL }}
+          TF_IN_AUTOMATION: true
+          TF_INPUT: false
+          STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+          CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+        run: |
+          plan="$RUNNER_TEMP/preview.tfplan"
+          terraform -chdir=infrastructure init -no-color \
+            -backend-config="storage_account_name=$STORAGE_ACCOUNT" \
+            -backend-config="container_name=$CONTAINER"
+          # Locking the state needs write access, which this identity doesn't have
+          terraform -chdir=infrastructure plan -no-color -lock=false -out="$plan" >/dev/null
+          {
+            echo "### Azure changes when this is merged"
+            echo
+            terraform -chdir=infrastructure show -json "$plan" | bash .github/scripts/plan-summary.sh
+            echo
+            echo "Preview of $COMMIT. Nothing has been changed."
+          } >"$RUNNER_TEMP/comment.md"
+      - name: Comment on the pull request
+        run: |
+          gh pr comment "$PULL_REQUEST" --edit-last --create-if-none \
+            --body-file "$RUNNER_TEMP/comment.md"
+      # Replaces the last preview, so an old one never looks current
+      - name: Comment that the preview failed
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh pr comment "$PULL_REQUEST" --edit-last --create-if-none --body \
+            "### Azure changes when this is merged
+
+          The preview of $COMMIT failed. See [the workflow run]($RUN_URL)."

@@ -1,6 +1,7 @@
 # Builds and tests every pull request into main and every push to main. The check is
 # required on main, so it has no path filters: GitHub leaves a required check pending
 # when a filter skips its workflow. Documentation-only pull requests skip the build steps.
+# A push to main also hands the tested API and web to the deploy workflow.
 name: build-and-test
 
 on:
@@ -24,8 +25,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Test the workflow script
-        run: bash .github/scripts/needs-build.test.sh
+      - name: Test the workflow scripts
+        run: |
+          for test in .github/scripts/*.test.sh; do
+            echo "$test"
+            bash "$test"
+          done
       # A step, not a separate job: if a separate job failed, GitHub would skip this one
       # and count the required check as passed.
       - name: Check whether a build is needed
@@ -58,6 +63,18 @@ jobs:
         if: steps.changes.outputs.needs_build != 'false'
         with:
           node-version-file: .nvmrc
+      - uses: hashicorp/setup-terraform@v4
+        if: steps.changes.outputs.needs_build != 'false'
+        with:
+          terraform_version: 1.17.3
+      - name: Check and test the Terraform code
+        if: steps.changes.outputs.needs_build != 'false'
+        working-directory: infrastructure
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
+          terraform test
       - name: Build and test C#
         if: steps.changes.outputs.needs_build != 'false'
         run: |
@@ -76,3 +93,32 @@ jobs:
       - name: Test the page image
         if: steps.changes.outputs.needs_build != 'false'
         run: bash src/apps/operations-portal/web/container.test.sh "$(docker compose config --images web | grep -- '-web$')"
+      - name: Prepare the deployment
+        if: github.event_name == 'push'
+        run: |
+          mkdir "$RUNNER_TEMP/deployment"
+          dotnet publish src/apps/operations-portal/api -c Release \
+            "-p:SourceRevisionId=$GITHUB_SHA" "-p:DeploymentZip=$RUNNER_TEMP/deployment/api.zip"
+          image="ghcr.io/davidderf/downs-operations-web:$GITHUB_SHA"
+          docker tag "$(docker compose config --images web | grep -- '-web$')" "$image"
+          docker save --output "$RUNNER_TEMP/deployment/operations-web.tar" "$image"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: deployment
+          path: ${{ runner.temp }}/deployment
+          if-no-files-found: error
+          retention-days: 1
+          # Lets the whole run be started again
+          overwrite: true
+
+  deploy:
+    needs: build-and-test
+    if: github.event_name == 'push'
+    # The only job that can sign in to Azure or publish the image
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
