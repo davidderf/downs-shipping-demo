@@ -56,11 +56,11 @@ Each one prints a version. The Azure CLI must be 2.60 or later.
 
 ```bash
 az login
-gh auth login
+winpty gh auth login
 ```
 
 - For `az login`, use an account with the **Owner** role on the subscription. Creating roles and role assignments needs it.
-- For `gh auth login`, choose GitHub.com, HTTPS, and sign in with a browser.
+- For `gh auth login`, choose GitHub.com, HTTPS, and sign in with a browser. `winpty` lets it ask questions in Git Bash, which otherwise fails with `could not prompt`.
 
 If your account has more than one subscription, choose the one to use by its name, which is on the **Subscriptions** page in the Azure portal:
 
@@ -341,7 +341,7 @@ gh variable set TFSTATE_CONTAINER --body "$CONTAINER"
 Then run this by itself. It asks for the address that should get the budget alert. Type it and press Enter.
 
 ```bash
-gh secret set BUDGET_ALERT_EMAIL
+read -rp "Budget alert email address: " EMAIL && gh secret set BUDGET_ALERT_EMAIL --body "$EMAIL"
 ```
 
 **Check:** on the repo's GitHub page, open **Settings > Secrets and variables > Actions**. The **Secrets** tab lists five names and the **Variables** tab lists three. These commands show the same:
@@ -357,15 +357,30 @@ The Operations web runs from a Docker image that is stored on GitHub as a **pack
 
 ### 4.1 Publish the first image
 
+First, give your GitHub sign-in permission to publish packages:
+
 ```bash
-gh auth refresh --scopes write:packages
+winpty gh auth refresh --scopes write:packages
+```
+
+If it asks **Authenticate Git with your GitHub credentials?**, answer `n`, because Git is already signed in. Then follow its steps in the browser.
+
+**Check:** this prints a line that includes `write:packages`. Don't continue until it does.
+
+```bash
+gh auth status 2>&1 | grep "write:packages"
+```
+
+Then publish the image:
+
+```bash
 gh auth token | docker login ghcr.io --username "$(gh api user --jq .login)" --password-stdin
 docker compose build web
 docker tag "$(docker compose config --images web | grep -- '-web$')" ghcr.io/davidderf/downs-operations-web:setup
 docker push ghcr.io/davidderf/downs-operations-web:setup
 ```
 
-**Why:** the first command gives your GitHub sign-in permission to publish packages. The second passes that sign-in to Docker without showing it.
+**Why:** the first command passes your GitHub sign-in to Docker without showing it.
 
 **Check:** the last command ends with a line that starts with `setup: digest:`.
 
@@ -379,11 +394,16 @@ docker push ghcr.io/davidderf/downs-operations-web:setup
 
 **Why:** a new package is private, even in a public repo, and Azure downloads it without signing in. The **Write** role lets the deploy workflow publish new versions. A public package can't be made private again, which is fine because it holds only what every visitor's browser downloads.
 
-**Check:** this looks for the image without your sign-in, and prints `public`.
+**Check:** this prints `public`. Don't continue until it does, or Azure can't create the Operations web.
 
 ```bash
-docker --config "$(cygpath -m "$(mktemp -d)")" manifest inspect \
-  ghcr.io/davidderf/downs-operations-web:setup >/dev/null && echo public
+# Asks GitHub for the image without any sign-in, as Azure does
+image_visibility() {
+  local image=davidderf/downs-operations-web token
+  token=$(curl -s "https://ghcr.io/token?service=ghcr.io&scope=repository:$image:pull" | jq -r '.token // empty' | tr -d '\r')
+  if curl -sf -o NUL -H "Authorization: Bearer $token" "https://ghcr.io/v2/$image/tags/list"; then echo public; else echo private; fi
+}
+image_visibility
 ```
 
 ## 5. Final check
@@ -414,8 +434,13 @@ expect 3.2 "GitHub secrets" 5 \
   "$(gh secret list | grep -cE '^(AZURE_(SUBSCRIPTION|TENANT|PREVIEW_CLIENT|DEPLOY_CLIENT)_ID|BUDGET_ALERT_EMAIL)\b')"
 expect 3.2 "GitHub variables" 3 \
   "$(gh variable list | grep -cE '^(AZURE_RESOURCE_GROUP|TFSTATE_STORAGE_ACCOUNT|TFSTATE_CONTAINER)\b')"
-expect 4.2 "public image" public "$(docker --config "$(cygpath -m "$(mktemp -d)")" manifest inspect \
-  ghcr.io/davidderf/downs-operations-web:setup >/dev/null 2>&1 && echo public)"
+# Asks GitHub for the image without any sign-in, as Azure does
+image_visibility() {
+  local image=davidderf/downs-operations-web token
+  token=$(curl -s "https://ghcr.io/token?service=ghcr.io&scope=repository:$image:pull" | jq -r '.token // empty' | tr -d '\r')
+  if curl -sf -o NUL -H "Authorization: Bearer $token" "https://ghcr.io/v2/$image/tags/list"; then echo public; else echo private; fi
+}
+expect 4.2 "public image" public "$(image_visibility)"
 ```
 
 The setup is complete. The next merge to `main` deploys the site.
@@ -478,10 +503,10 @@ bash .github/scripts/deploy-apps.sh deploy "$COMMIT" "$WORK/api.zip" "$IMAGE"
 Then check who can reach what:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' "http://${WEB_URL#https://}"
-curl -s -o /dev/null -w '%{http_code}\n' "http://${API_URL#https://}/api/greeting"
-curl -s -D - -o /dev/null -H 'Origin: https://other.example.com' "$API_URL/api/greeting" | grep -ci access-control-allow-origin
-curl -s -o /dev/null -w '%{http_code}\n' "https://$STORAGE_ACCOUNT.blob.core.windows.net/$CONTAINER/downs.tfstate"
+curl -s -o NUL -w '%{http_code}\n' "http://${WEB_URL#https://}"
+curl -s -o NUL -w '%{http_code}\n' "http://${API_URL#https://}/api/greeting"
+curl -s -D - -o NUL -H 'Origin: https://other.example.com' "$API_URL/api/greeting" | grep -ci access-control-allow-origin
+curl -s -o NUL -w '%{http_code}\n' "https://$STORAGE_ACCOUNT.blob.core.windows.net/$CONTAINER/downs.tfstate"
 ```
 
 - The first two print a redirect (`301`, `307` or `308`), because both apps only work over HTTPS.
@@ -539,7 +564,7 @@ az webapp identity remove --name "$API_NAME" --resource-group "$RESOURCE_GROUP" 
 Leave the site alone for at least 30 minutes, then run this. Do it three times.
 
 ```bash
-curl -s -o /dev/null -w '%{http_code} after %{time_total} seconds\n' "$API_URL/api/commit-version"
+curl -s -o NUL -w '%{http_code} after %{time_total} seconds\n' "$API_URL/api/commit-version"
 ```
 
 **Why:** the Free tier stops an idle app. The Operations web gives up after 60 seconds.
@@ -566,7 +591,9 @@ To see an error, open the repo's **Actions** tab on GitHub, select the failed ru
 | `AuthorizationFailed`                                                                                          | An identity is missing a role                                                         | Do the check in step 2.7. If the preview's roles are right, the error names an action it needs, such as `Microsoft.Web/sites/config/list/action`. Add it to the custom role in the Azure portal (the resource group's **Access control (IAM) > Roles**) and to step 2.6 |
 | The preview fails, and nothing has ever been deployed                                                          | The state file doesn't exist yet, and the preview can't create it                     | Do step 6.1, then re-run the preview                                                                                                                                                                                                                                    |
 | `Resource Group "..." was not found`                                                                           | `AZURE_RESOURCE_GROUP` in GitHub is wrong, or the group doesn't exist                 | Do the checks in steps 2.1 and 3.2. Nothing was created                                                                                                                                                                                                                 |
-| `UNAUTHORIZED` or `DENIED` for `ghcr.io/davidderf/downs-operations-web` while Azure creates or updates the app | The package is still private                                                          | Repeat step 4.2                                                                                                                                                                                                                                                         |
+| `UNAUTHORIZED` or `DENIED` for `ghcr.io/davidderf/downs-operations-web` while Azure creates or updates the app | The package is still private                                                          | Repeat step 4.2, item 3, and its check. Then remove the partly created app, as in the next row                                                                                                                                                                          |
+| `a resource with the ID "..." already exists`, for `azurerm_container_app.operations_web`                      | An earlier run failed while Azure was creating the app, so Terraform didn't record it | Do [Remove a partly created app](#remove-a-partly-created-app)                                                                                                                                                                                                          |
+| `The token provided does not match expected scopes` in step 4.1                                                | Your GitHub sign-in can't publish packages, or Docker still has the older sign-in     | Repeat all of step 4.1                                                                                                                                                                                                                                                  |
 | `denied: permission_denied: write_package` in **Publish the Operations web image**                             | The repo's workflows can't update the package                                         | Repeat step 4.2, item 2                                                                                                                                                                                                                                                 |
 | `MissingSubscriptionRegistration`                                                                              | A resource provider isn't registered                                                  | Repeat step 2.2                                                                                                                                                                                                                                                         |
 | `Website with given name ... already exists`, or `StorageAccountAlreadyTaken`                                  | These names are shared by everyone on Azure, and someone else has this one            | For the API, change its name in [main.tf](main.tf). For the storage account, change it in step 1.3 and repeat from step 2.3                                                                                                                                             |
@@ -576,6 +603,23 @@ To see an error, open the repo's **Actions** tab on GitHub, select the failed ru
 | The deploy job can't find the artifact named `deployment`                                                      | The artifact (the tested files that one job passes to another) is deleted after a day | Select **Re-run all jobs**, not **Re-run failed jobs**                                                                                                                                                                                                                  |
 
 To re-run a workflow, open the failed run and select **Re-run jobs**.
+
+### Remove a partly created app
+
+Only do this when Terraform says that the Operations web already exists. Do step 1.3 first if this is a new terminal.
+
+```bash
+az_value containerapp show --name dmd-downs-ops-wus2-web-ca --resource-group "$RESOURCE_GROUP" \
+  --query properties.provisioningState
+```
+
+If it prints `Failed`, delete the app. It never ran, so nothing is lost.
+
+```bash
+az containerapp delete --name dmd-downs-ops-wus2-web-ca --resource-group "$RESOURCE_GROUP" --yes
+```
+
+**Check:** the first command now says that the app was not found. Then run `terraform apply` again as in step 6.1, or re-run the workflow.
 
 ## 8. Remove everything
 
