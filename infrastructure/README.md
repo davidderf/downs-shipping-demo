@@ -233,7 +233,10 @@ cat >"$ROLE_FILE" <<ROLE
 {
   "Name": "DOWNS Terraform Preview",
   "Description": "Lets the pull request preview read the settings that Reader can't.",
-  "Actions": ["Microsoft.Web/sites/config/list/action"],
+  "Actions": [
+    "Microsoft.Web/sites/config/list/action",
+    "Microsoft.App/containerApps/listSecrets/action"
+  ],
   "AssignableScopes": ["$GROUP_SCOPE"]
 }
 ROLE
@@ -241,7 +244,7 @@ az role definition create --role-definition "@$ROLE_FILE" --output none
 rm "$ROLE_FILE"
 ```
 
-**Why:** Terraform compares the API's settings with the code, and Azure's Reader role can't read those settings.
+**Why:** Terraform compares both apps' settings with the code, and Azure's Reader role can't read all of them. This role could also read secrets saved in the apps' own settings, and pull requests use it, so keep secrets in Key Vault instead.
 
 **Check:** this prints `DOWNS Terraform Preview`. It can take a few minutes to appear.
 
