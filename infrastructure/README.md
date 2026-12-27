@@ -512,7 +512,7 @@ curl -s -D - -o NUL -H 'Origin: https://other.example.com' "$API_URL/api/greetin
 curl -s -o NUL -w '%{http_code}\n' "https://$STORAGE_ACCOUNT.blob.core.windows.net/$CONTAINER/downs.tfstate"
 ```
 
-- The first two print a redirect (`301`, `307` or `308`), because both apps only work over HTTPS.
+- The first two print a redirect (`301`, `302`, `307` or `308`), because both apps only work over HTTPS.
 - The third prints `0`, because the API doesn't let other websites read its answers.
 - The last prints a number from `400` up, because the state is private.
 
@@ -526,7 +526,18 @@ curl -s -o NUL -w '%{http_code}\n' "https://$STORAGE_ACCOUNT.blob.core.windows.n
 
 ### 6.4 Check that a bad version is undone
 
-This deploys a ZIP file with no app in it.
+This deploys a ZIP file with no app in it. The live API is down until you put the working version back.
+
+If this is a new terminal, first do step 1.3, the first block of step 6.1 and the first block of step 6.2. Then read the live version from Azure, because your last commit may be newer:
+
+```bash
+LIVE=$(bash .github/scripts/deploy-apps.sh live)
+COMMIT=$(sed -n 's/^api_commit=//p' <<<"$LIVE")
+IMAGE=$(sed -n 's/^web_image=//p' <<<"$LIVE")
+echo "$COMMIT" "$IMAGE"
+```
+
+**Check:** it prints a commit, then an image that ends with the same commit. Then deploy the bad version:
 
 ```bash
 echo "not an app" >"$WORK/bad.txt"
@@ -575,6 +586,8 @@ curl -s -o NUL -w '%{http_code} after %{time_total} seconds\n' "$API_URL/api/com
 **Check:** it prints `200` and less than 60 seconds each time.
 
 ### 6.7 Remove and recreate everything
+
+Removing everything can take 20 to 30 minutes.
 
 ```bash
 terraform -chdir=infrastructure destroy
@@ -635,6 +648,8 @@ Do step 1.3, then the first block and the `init` command of step 6.1. Then:
 ```bash
 terraform -chdir=infrastructure destroy
 ```
+
+This can take 20 to 30 minutes.
 
 **Check:** it ends with `Destroy complete!`
 
