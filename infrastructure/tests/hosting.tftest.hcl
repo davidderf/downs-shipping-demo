@@ -162,6 +162,16 @@ run "operations_web" {
     condition     = azurerm_container_app_environment.downs.logs_destination == null && azurerm_container_app_environment.downs.log_analytics_workspace_id == null
     error_message = "Logs must not be stored, because storing them costs money."
   }
+
+  assert {
+    condition     = [for profile in azurerm_container_app_environment.downs.workload_profile : profile.workload_profile_type] == ["Consumption"]
+    error_message = "The environment must have only the Consumption profile, because the others cost money."
+  }
+
+  assert {
+    condition     = azurerm_container_app.operations_web.workload_profile_name == "Consumption"
+    error_message = "The Operations web must run on the Consumption profile."
+  }
 }
 
 run "budget" {

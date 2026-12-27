@@ -58,12 +58,19 @@ resource "azurerm_container_app_environment" "downs" {
   name                = "dmd-downs-wus2-cae"
   resource_group_name = data.azurerm_resource_group.downs.name
   location            = local.location
+
+  # Azure adds this profile to every environment. Without it here, each plan would remove it
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 resource "azurerm_container_app" "operations_web" {
   name                         = local.operations_web_name
   resource_group_name          = data.azurerm_resource_group.downs.name
   container_app_environment_id = azurerm_container_app_environment.downs.id
+  workload_profile_name        = "Consumption"
   revision_mode                = "Single"
 
   template {
