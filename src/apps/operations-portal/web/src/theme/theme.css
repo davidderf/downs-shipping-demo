@@ -1,0 +1,19 @@
+/*
+ * The DOWNS look: the only place colors and fonts are defined.
+ * theme.test.ts checks that text stays readable on each background.
+ */
+:root {
+  --color-downs-blue: #0574a6;
+  --color-deep-blue: #055f88;
+  /* Decoration only: too light for text on white */
+  --color-turquoise: #15bec7;
+  --color-ink: #0b2f42;
+  --color-slate: #4a6472;
+  --color-mist: #f3f8fa;
+  --color-white: #ffffff;
+  --color-error-red: #d32f2f;
+  --color-divider-gray: #c5d6de;
+
+  --font-heading: 'Nunito', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+}

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import './theme/theme.css'
 
 const friendlyMessage =
   "We're having trouble loading this page. Please try again in a few minutes."
@@ -33,6 +34,22 @@ describe('App', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('shows the header while loading, on success and on failure', async () => {
+    fakeFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fakeFetch.mockResolvedValueOnce(greetingResponse())
+
+    render(<App />)
+    expect(screen.getByRole('status')).toBeVisible()
+    expect(screen.getByRole('banner')).toBeVisible()
+
+    const tryAgainButton = await findTryAgainButton()
+    expect(screen.getByRole('banner')).toBeVisible()
+
+    await userEvent.click(tryAgainButton)
+    await screen.findByText('Greeting from the response')
+    expect(screen.getByRole('banner')).toBeVisible()
+  })
+
   it('shows only the friendly message when there is no connection', async () => {
     fakeFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
 
@@ -54,6 +71,26 @@ describe('App', () => {
     expect(await findTryAgainButton()).toBeEnabled()
     expect(document.body).not.toHaveTextContent('500')
     expect(document.body).not.toHaveTextContent('Database offline')
+  })
+
+  it('shows links in page content in DOWNS blue', () => {
+    fakeFetch.mockReturnValueOnce(new Promise(() => {}))
+    render(<App />)
+    const link = document.createElement('a')
+    link.href = '/example'
+    screen.getByRole('main').append(link)
+
+    expect(getComputedStyle(link).color).toBe('rgb(5, 116, 166)')
+  })
+
+  it('hides the error icon from screen readers', async () => {
+    fakeFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    render(<App />)
+    const alert = await screen.findByRole('alert')
+
+    expect(alert.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(alert.textContent).toBe(friendlyMessage)
   })
 
   it('logs the type of a failure but not its text', async () => {

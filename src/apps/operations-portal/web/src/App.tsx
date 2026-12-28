@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import { fetchGreeting } from './greetingApi'
+import { Header } from './header/Header'
 
 export function App() {
   const [greeting, setGreeting] = useState<string>()
@@ -26,23 +27,34 @@ export function App() {
   }, [])
 
   return (
-    <main>
-      <h1>Operations Portal</h1>
-      {isLoading ? (
-        <p role="status">Loading…</p>
-      ) : hasFailed ? (
-        <>
-          <p role="alert">
-            We&apos;re having trouble loading this page. Please try again in a
-            few minutes.
-          </p>
-          <button type="button" onClick={loadGreeting}>
-            Try again
-          </button>
-        </>
-      ) : (
-        <p>{greeting}</p>
-      )}
-    </main>
+    <>
+      <Header />
+      <main>
+        {isLoading ? (
+          <p role="status">Loading…</p>
+        ) : hasFailed ? (
+          <>
+            <p role="alert">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  fillRule="evenodd"
+                  d="M12 2 1 21h22L12 2Zm-1.2 7h2.4v6h-2.4V9Zm0 7.6h2.4V19h-2.4v-2.4Z"
+                />
+              </svg>
+              <span>
+                We&apos;re having trouble loading this page. Please try again in
+                a few minutes.
+              </span>
+            </p>
+            <button type="button" onClick={loadGreeting}>
+              Try again
+            </button>
+          </>
+        ) : (
+          <p>{greeting}</p>
+        )}
+      </main>
+    </>
   )
 }
