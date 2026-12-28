@@ -41,7 +41,53 @@ function hasCharacter(fontFace: string, character: string) {
   )
 }
 
+const colorFunction =
+  /\b(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch|color(?:-mix)?)\(/i
+const keywordsThatSetNoColor =
+  /^(?:transparent|currentcolor|inherit|initial|unset|revert|revert-layer)$/i
+
+function isColor(word: string) {
+  const { style } = document.createElement('p')
+  // The browser ignores a value that isn't a color
+  style.color = word
+  return style.color !== '' && !keywordsThatSetNoColor.test(word)
+}
+
+function definesColor(css: string) {
+  const cssWithoutText = css.replace(/\/\*[\s\S]*?\*\/|'[^']*'|"[^"]*"/g, '')
+  const values = [...cssWithoutText.matchAll(/:([^:;{}]+)(?=[;}])/g)].map(
+    ([, value]) => value,
+  )
+  return values.some(
+    (value) =>
+      colorFunction.test(value) ||
+      value.split(/[\s,()/]+/).some((word) => word !== '' && isColor(word)),
+  )
+}
+
 describe('theme', () => {
+  it.each([
+    'color: #fff;',
+    'color: white;',
+    'border: 1px solid Red;',
+    'background: rgb(0 0 0);',
+    'color: oklch(60% 0.1 230);',
+    'color: color-mix(in oklab, var(--color-ink), var(--color-mist));',
+  ])('finds the color in "%s"', (declaration) => {
+    expect(definesColor(`p { ${declaration} }`)).toBe(true)
+  })
+
+  it.each([
+    'color: var(--color-white);',
+    'border: 1px solid transparent;',
+    'fill: currentColor;',
+    'color: inherit;',
+    "font-family: 'White Sans';",
+    '/* white */',
+  ])('finds no color in "%s"', (declaration) => {
+    expect(definesColor(`p:hover { ${declaration} }`)).toBe(false)
+  })
+
   it('measures contrast correctly', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21)
     expect(contrast('#15bec7', '#ffffff')).toBeLessThan(3)
@@ -70,9 +116,8 @@ describe('theme', () => {
   })
 
   it('defines colors only in the theme', () => {
-    const colorValue = /#[\da-f]{3,8}\b|\b(?:rgb|hsl)a?\(/i
     const filesWithColors = Object.keys(allCss).filter((file) =>
-      colorValue.test(allCss[file]),
+      definesColor(allCss[file]),
     )
 
     expect(filesWithColors).toEqual(['./theme.css'])
