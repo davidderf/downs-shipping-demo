@@ -25,7 +25,7 @@ The portal has no branding, so each later feature would have to invent its own l
 
 ## Constraints
 
-- The colors come only from the full-color logo. Error red is the one exception.
+- The colors come only from the full-color logo. Error red and the header's Divider gray are the exceptions.
 - The logo's shapes and colors are not changed.
 - Fonts, logo and icon come from the portal's own address.
 - The page's Docker image is built from the `web` folder alone, so it can use only files inside that folder.
@@ -58,20 +58,22 @@ Fonts:
 
 ### Colors
 
-| Name       | Value     | Use                                                    | On white | On Mist |
-| ---------- | --------- | ------------------------------------------------------ | -------- | ------- |
-| DOWNS blue | `#0574a6` | Buttons, links, later the left navigation's background | 5.2:1    | 4.8:1   |
-| Deep blue  | `#055f88` | Button hover, keyboard outline                         | 7.0:1    | 6.5:1   |
-| Turquoise  | `#15bec7` | Decoration only, never text or the only sign of state  | 2.3:1    | 2.1:1   |
-| Ink        | `#0b2f42` | Headings and main text                                 | 14.0:1   | 13.1:1  |
-| Slate      | `#4a6472` | Secondary text, such as "Loading…"                     | 6.3:1    | 5.8:1   |
-| Mist       | `#f3f8fa` | Page background                                        | n/a      | n/a     |
-| White      | `#ffffff` | Header background, text on DOWNS blue and Deep blue    | n/a      | n/a     |
-| Error red  | `#d32f2f` | Error messages only                                    | 5.0:1    | 4.7:1   |
+| Name         | Value     | Use                                                         | On white | On Mist |
+| ------------ | --------- | ----------------------------------------------------------- | -------- | ------- |
+| DOWNS blue   | `#0574a6` | Buttons, links, later the left navigation's background      | 5.2:1    | 4.8:1   |
+| Deep blue    | `#055f88` | Button hover, keyboard outline                              | 7.0:1    | 6.5:1   |
+| Turquoise    | `#15bec7` | Decoration only, never text or the only sign of state       | 2.3:1    | 2.1:1   |
+| Ink          | `#0b2f42` | Headings and main text                                      | 14.0:1   | 13.1:1  |
+| Slate        | `#4a6472` | Secondary text, such as "Loading…"                          | 6.3:1    | 5.8:1   |
+| Mist         | `#f3f8fa` | Page background                                             | n/a      | n/a     |
+| White        | `#ffffff` | Header background, text on DOWNS blue and Deep blue         | n/a      | n/a     |
+| Error red    | `#d32f2f` | Error messages only                                         | 5.0:1    | 4.7:1   |
+| Divider gray | `#c5d6de` | The thin line between the logo and "Operations Portal" only | n/a      | n/a     |
 
 - DOWNS blue and Turquoise are the logo's own colors. Deep blue, Ink, Slate and Mist are shades chosen to match its blue.
 - The logo's globe is a second, nearly identical turquoise (`#24b7c2`). It stays in the logo and is not a theme color.
 - Error red is not a brand color. It is there because people already read red as an error. An icon always goes with it, so color is never the only sign.
+- Divider gray is not a brand color either. The owner chose to keep the line from the mockup. It is decoration, so it has no contrast requirement.
 
 ### Fonts
 
@@ -82,7 +84,7 @@ Fonts:
 
 ### Header
 
-- White, with a thin Turquoise line below it. The logo is on the left, then "Operations Portal".
+- White, with a thin Turquoise line below it. The logo is on the left, then a thin Divider gray line, then "Operations Portal".
 - The logo links to the home page (`/`). Screen readers announce the link as "DOWNS Operations Portal home".
 - It shows in every state: greeting, "Loading…" and error.
 - "Operations Portal" stays the page's main heading until pages have headings of their own.
