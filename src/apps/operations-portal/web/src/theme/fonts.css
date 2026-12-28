@@ -1,6 +1,7 @@
 /*
  * Each font has a file for common Latin letters and one for the rest, such as those in
- * "Łódź". Browsers download a file only when a page has a character in its unicode-range.
+ * "Łódź". Browsers download a file only when a page has a character in its unicode-range,
+ * so the second file must not list characters that every page has, such as the space.
  */
 
 @font-face {
@@ -25,10 +26,10 @@
   font-display: swap;
   src: url('./fonts/nunito-latin-ext.woff2') format('woff2');
   unicode-range:
-    U+0, U+D, U+20, U+A0, U+100-130, U+132, U+134-151, U+154-17E, U+181, U+18A,
-    U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1B3-1B4, U+1C4-1CE, U+1D4, U+1E5-1E7,
-    U+1E9-1EB, U+1EF, U+1FA-21B, U+21F, U+226-228, U+22A-22D, U+230-233, U+237,
-    U+253, U+257, U+259, U+292, U+2B9-2BA, U+2BC, U+2BE-2BF, U+2C7-2CC, U+2DD,
+    U+100-130, U+132, U+134-151, U+154-17E, U+181, U+18A, U+18F, U+192,
+    U+1A0-1A1, U+1AF-1B0, U+1B3-1B4, U+1C4-1CE, U+1D4, U+1E5-1E7, U+1E9-1EB,
+    U+1EF, U+1FA-21B, U+21F, U+226-228, U+22A-22D, U+230-233, U+237, U+253,
+    U+257, U+259, U+292, U+2B9-2BA, U+2BC, U+2BE-2BF, U+2C7-2CC, U+2DD,
     U+300-301, U+303-304, U+308-309, U+323, U+1E08-1E09, U+1E0C-1E0F,
     U+1E14-1E17, U+1E1C-1E1D, U+1E20-1E21, U+1E24-1E25, U+1E2A-1E2B,
     U+1E2E-1E2F, U+1E36-1E37, U+1E3A-1E3B, U+1E42-1E49, U+1E4C-1E53,
@@ -61,11 +62,11 @@
   font-display: swap;
   src: url('./fonts/inter-latin-ext.woff2') format('woff2');
   unicode-range:
-    U+0, U+20, U+A0, U+100-130, U+132-148, U+14A-151, U+154-1C3, U+1C5-254,
-    U+256-27B, U+27E-284, U+286-290, U+292-2A4, U+2A6-2BA, U+2BC-2C5, U+2C7-2CC,
-    U+2CE-2D7, U+2DD-301, U+303-304, U+308-309, U+323, U+1D00, U+1D0D, U+1D1B,
-    U+1D43, U+1D47-1D49, U+1D4D, U+1D4F-1D50, U+1D52, U+1D56-1D58, U+1D5B,
-    U+1D62-1D65, U+1D9C, U+1DA0, U+1DBB, U+1DBF, U+1E00-1E9B, U+1E9D-1E9F,
-    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20AF, U+20B1-20B5, U+20B8-20BA,
-    U+20BC-20BF, U+2113, U+2C7C, U+2C7F, U+A7FF;
+    U+100-130, U+132-148, U+14A-151, U+154-1C3, U+1C5-254, U+256-27B, U+27E-284,
+    U+286-290, U+292-2A4, U+2A6-2BA, U+2BC-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-301,
+    U+303-304, U+308-309, U+323, U+1D00, U+1D0D, U+1D1B, U+1D43, U+1D47-1D49,
+    U+1D4D, U+1D4F-1D50, U+1D52, U+1D56-1D58, U+1D5B, U+1D62-1D65, U+1D9C,
+    U+1DA0, U+1DBB, U+1DBF, U+1E00-1E9B, U+1E9D-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20AF, U+20B1-20B5, U+20B8-20BA, U+20BC-20BF, U+2113,
+    U+2C7C, U+2C7F, U+A7FF;
 }

@@ -33,6 +33,14 @@ function contrast(firstColor: string, secondColor: string) {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
+function hasCharacter(fontFace: string, character: string) {
+  const codePoint = character.codePointAt(0)!
+  return [...fontFace.matchAll(/U\+([\dA-F]+)(?:-([\dA-F]+))?/gi)].some(
+    ([, first, last = first]) =>
+      codePoint >= parseInt(first, 16) && codePoint <= parseInt(last, 16),
+  )
+}
+
 describe('theme', () => {
   it('measures contrast correctly', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21)
@@ -68,6 +76,20 @@ describe('theme', () => {
     )
 
     expect(filesWithColors).toEqual(['./theme.css'])
+  })
+
+  it('downloads the extended Latin fonts only for text that needs them', () => {
+    const extendedFonts = (
+      fontsCss.match(/@font-face\s*{[^}]*}/g) ?? []
+    ).filter((fontFace) => fontFace.includes('-latin-ext.woff2'))
+
+    expect(extendedFonts).toHaveLength(2)
+    for (const fontFace of extendedFonts) {
+      expect(hasCharacter(fontFace, 'Ł')).toBe(true)
+      for (const character of ['a', '.', ' ', '\u00a0']) {
+        expect(hasCharacter(fontFace, character)).toBe(false)
+      }
+    }
   })
 
   it('shows text before the fonts load', () => {
