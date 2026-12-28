@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import './theme/theme.css'
 
 const friendlyMessage =
   "We're having trouble loading this page. Please try again in a few minutes."
@@ -70,6 +71,16 @@ describe('App', () => {
     expect(await findTryAgainButton()).toBeEnabled()
     expect(document.body).not.toHaveTextContent('500')
     expect(document.body).not.toHaveTextContent('Database offline')
+  })
+
+  it('shows links in page content in DOWNS blue', () => {
+    fakeFetch.mockReturnValueOnce(new Promise(() => {}))
+    render(<App />)
+    const link = document.createElement('a')
+    link.href = '/example'
+    screen.getByRole('main').append(link)
+
+    expect(getComputedStyle(link).color).toBe('rgb(5, 116, 166)')
   })
 
   it('hides the error icon from screen readers', async () => {

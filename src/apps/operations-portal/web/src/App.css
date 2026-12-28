@@ -17,6 +17,10 @@ h1 {
   line-height: 1.2;
 }
 
+a {
+  color: var(--color-downs-blue);
+}
+
 main {
   padding: 1.5rem 2rem;
 }
