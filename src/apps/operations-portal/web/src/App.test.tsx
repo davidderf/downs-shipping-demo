@@ -33,6 +33,22 @@ describe('App', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('shows the header while loading, on success and on failure', async () => {
+    fakeFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fakeFetch.mockResolvedValueOnce(greetingResponse())
+
+    render(<App />)
+    expect(screen.getByRole('status')).toBeVisible()
+    expect(screen.getByRole('banner')).toBeVisible()
+
+    const tryAgainButton = await findTryAgainButton()
+    expect(screen.getByRole('banner')).toBeVisible()
+
+    await userEvent.click(tryAgainButton)
+    await screen.findByText('Greeting from the response')
+    expect(screen.getByRole('banner')).toBeVisible()
+  })
+
   it('shows only the friendly message when there is no connection', async () => {
     fakeFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
 

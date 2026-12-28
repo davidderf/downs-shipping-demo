@@ -85,7 +85,7 @@ Fonts:
 ### Header
 
 - White, with a thin Turquoise line below it. The logo is on the left, then a thin Divider gray line, then "Operations Portal".
-- The logo links to the home page (`/`). Screen readers announce the link as "DOWNS Operations Portal home".
+- The logo links to the home page (`/`). Screen readers announce the link as "DOWNS Operations Portal Home".
 - It shows in every state: greeting, "Loading…" and error.
 - "Operations Portal" stays the page's main heading until pages have headings of their own.
 - On a phone, the logo, name and spacing shrink so that everything fits in 375 pixels.

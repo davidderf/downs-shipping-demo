@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: container.test.sh <image>
-# Checks the built page image: requested URLs must not reach its logs, and it must not
-# start with an unsafe API address.
+# Checks the built page image: requested URLs must not reach its logs, it must serve its
+# own logo, icon and fonts, and it must not start with an unsafe API address.
 set -u
 image=$1
 
@@ -32,6 +32,29 @@ check missing-file 404 "$(request /missing)"
 check path-below-a-file 404 "$(request /index.html/below)"
 check invalid-url 400 "$(request /%00)"
 check no-url-in-logs 0 "$(docker logs "$container" 2>&1 | grep -c do-not-log)"
+
+# file_type <path>: prints the status code and content type
+file_type() {
+  curl -s -o /dev/null -w '%{http_code} %{content_type}' "$address$1"
+}
+
+page=$(curl -s "$address/")
+# The build adds a hash to these names
+script=$(curl -s "$address$(grep -oE '/assets/[^"]+\.js' <<<"$page")")
+styles=$(curl -s "$address$(grep -oE '/assets/[^"]+\.css' <<<"$page")")
+icon=$(grep -oE '<link[^>]*rel="icon"[^>]*>' <<<"$page" | grep -oE 'href="[^"]+"' | cut -d'"' -f2)
+logo=$(grep -oE '/assets/downs-logo-[^"'\''`]+\.svg' <<<"$script" | sort -u)
+fonts=$(grep -oE '/assets/[^)"'\'']+\.woff2' <<<"$styles" | sort -u)
+
+check title 1 "$(grep -c '<title>DOWNS Operations Portal</title>' <<<"$page")"
+check icon '200 image/svg+xml' "$(file_type "$icon")"
+check logo '200 image/svg+xml' "$(file_type "$logo")"
+check font-count 4 "$(grep -c . <<<"$fonts")"
+for font in $fonts; do
+  check "font $font" '200 font/woff2' "$(file_type "$font")"
+done
+check no-other-address 0 "$(grep -cE '((src|href)=|url\(|@import )["'\'']?(https?:)?//' <<<"$page$styles")"
+check white-logo-not-used 0 "$(grep -c downs-logo-white <<<"$script")"
 
 # start_with <API address>: prints the exit code of startup. nginx -t stops after startup.
 start_with() {

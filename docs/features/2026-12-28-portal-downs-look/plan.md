@@ -31,7 +31,7 @@
 
 1. A font is slow or fails to load: the text shows straight away in the device's own sans-serif font (Task 1).
 2. A place name uses extended Latin letters, such as "Łódź": every letter shows in the same font (Task 1).
-3. The logo fails to load: the link still shows and announces "DOWNS Operations Portal home" (Task 2).
+3. The logo fails to load: the link still shows and announces "DOWNS Operations Portal Home" (Task 2).
 4. Someone zooms to 200% on a phone: the header wraps, and nothing is cut off or scrolls sideways (Task 2).
 5. Windows high contrast mode is on: the button's edge and the keyboard outline are still visible (Task 1).
 
@@ -96,7 +96,7 @@
 
 | File              | Test                                                        | Asserts                                                                                           |
 | ----------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `Header.test.tsx` | `links the logo to the home page`                           | A link named exactly `DOWNS Operations Portal home` has `href="/"`. The name is the image's `alt` |
+| `Header.test.tsx` | `links the logo to the home page`                           | A link named exactly `DOWNS Operations Portal Home` has `href="/"`. The name is the image's `alt` |
 | `Header.test.tsx` | `shows the portal's name`                                   | A level 1 heading reads `Operations Portal`, inside the `banner` landmark                         |
 | `App.test.tsx`    | `shows the header while loading, on success and on failure` | The `banner` is visible with the greeting, with `Loading…` and with the friendly message          |
 
