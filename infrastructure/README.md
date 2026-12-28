@@ -640,9 +640,21 @@ To see an error, open the repo's **Actions** tab on GitHub, select the failed ru
 | `There is no previous version to put back.`                                                                    | The first deployment failed                                                                               | Fix the error above it, then re-run the workflow                                                                                                                                                                                                                                                                                       |
 | A deployment failed, the previous version is back, but an Azure setting is still wrong                         | A failed run puts back the two apps, not the settings that Terraform had already changed                  | Revert the pull request that caused it. Merging the revert deploys again and puts the settings back                                                                                                                                                                                                                                    |
 | The newest merge's deploy job was cancelled, and its version isn't live                                        | Only one deployment can wait while another runs. An older run started waiting later and took its place    | Open the newest merge's run and select **Re-run all jobs**                                                                                                                                                                                                                                                                             |
+| Someone cancelled a deploy job while it was running                                                            | GitHub skips the steps that put back the previous versions, so the site can be half updated               | Do [Recover from a cancelled deployment](#recover-from-a-cancelled-deployment)                                                                                                                                                                                                                                                         |
 | The deploy job can't find the artifact named `deployment`                                                      | The artifact (the tested files that one job passes to another) is deleted after a day                     | Select **Re-run all jobs**, not **Re-run failed jobs**                                                                                                                                                                                                                                                                                 |
 
 To re-run a workflow, open the failed run and select **Re-run jobs**.
+
+### Recover from a cancelled deployment
+
+Don't cancel a deploy job while it is running, even if it looks stuck. It stops by itself after its time limits and then puts back the previous versions. Cancelling skips that. If it was cancelled anyway:
+
+1. If a newer merge is already deploying, wait for that run instead and skip item 2. It replaces whatever the cancelled run left.
+2. Otherwise open the cancelled run and select **Re-run all jobs**. It deploys the same version again.
+3. If the run reports `Error acquiring the state lock` or `already exists`, do the fix in that error's row above, then select **Re-run all jobs** again.
+4. If the run fails for another reason, revert the pull request that it was deploying and merge the revert. Don't rely on the failed run to put everything back: the cancelled run may already have switched the Operations web, and then the new version counts as its previous one.
+
+**Check:** the live address shows the greeting, and the run's summary says `The new version is live on Azure`. If the job was cancelled at the very end, the summary is missing and the deploy job's log says `this version is already live` instead.
 
 ### Remove a resource that Terraform didn't record
 

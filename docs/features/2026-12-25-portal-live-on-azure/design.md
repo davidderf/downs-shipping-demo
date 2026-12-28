@@ -114,7 +114,7 @@ The custom role exists because Terraform reads app settings through Azure action
 
 ### Deployment
 
-`build-and-test` calls a separate deploy workflow after its checks pass on a push to `main`. Only the deploy job gets Azure and package access. Deployments run one at a time and are never cancelled halfway. An old run can't put an older version live: to undo a change, revert it in a new pull request.
+`build-and-test` calls a separate deploy workflow after its checks pass on a push to `main`. Only the deploy job gets Azure and package access. Deployments run one at a time, and a newer one never cancels one that is running. If a person cancels one, nothing is put back, and the setup guide says how to recover. An old run can't put an older version live: to undo a change, revert it in a new pull request.
 
 What the check builds, the deployment uses:
 
