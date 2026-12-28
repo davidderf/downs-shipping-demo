@@ -90,10 +90,10 @@ The owner creates these once, and Terraform doesn't manage them:
 
 Each managed identity trusts only GitHub runs from this repo, using the immutable subject format.
 
-| Identity | Trusted for                 | Access                                                                                                                                                                                                     |
-| -------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Preview  | Pull requests               | Reader on the resource group, Storage Blob Data Reader on the state container, Cost Management Reader on the subscription, and a small custom role on the resource group for the settings Reader can't see |
-| Deploy   | Workflows running on `main` | Contributor on the resource group, Storage Blob Data Contributor on the state container, Cost Management Contributor on the subscription                                                                   |
+| Identity | Trusted for                 | Access                                                                                                                                                                                                                                          |
+| -------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Preview  | Pull requests               | Reader on the resource group, Storage Blob Data Reader on the state container, Cost Management Reader on the subscription, and a small custom role on the resource group for the settings Reader can't see                                      |
+| Deploy   | Workflows running on `main` | Contributor on the resource group, Storage Blob Data Contributor on the state container, Cost Management Contributor on the subscription, and a small custom role on the subscription that only checks whether an App Service name is available |
 
 The custom role exists because Terraform reads app settings through Azure actions that Reader doesn't include. It holds only the actions Terraform is shown to need, which the trial run finds.
 

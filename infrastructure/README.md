@@ -225,7 +225,9 @@ az_value resource list --resource-group "$RESOURCE_GROUP" \
   --resource-type Microsoft.ManagedIdentity/userAssignedIdentities --query "[].name"
 ```
 
-### 2.6 A custom role for the preview
+### 2.6 Two custom roles
+
+For the preview:
 
 ```bash
 ROLE_FILE=$(cygpath -m "$(mktemp)")
@@ -244,13 +246,31 @@ az role definition create --role-definition "@$ROLE_FILE" --output none
 rm "$ROLE_FILE"
 ```
 
-**Why:** Terraform compares both apps' settings with the code, and Azure's Reader role can't read all of them. This role could also read secrets saved in the apps' own settings, and pull requests use it, so keep secrets in Key Vault instead.
+For deployments:
 
-**Check:** this prints `DOWNS Terraform Preview`. It can take a few minutes to appear.
+```bash
+ROLE_FILE=$(cygpath -m "$(mktemp)")
+cat >"$ROLE_FILE" <<ROLE
+{
+  "Name": "DOWNS Web App Name Check",
+  "Description": "Lets deployments check whether an App Service name is available.",
+  "Actions": ["Microsoft.Web/checknameavailability/read"],
+  "AssignableScopes": ["$SUBSCRIPTION_SCOPE"]
+}
+ROLE
+az role definition create --role-definition "@$ROLE_FILE" --output none
+rm "$ROLE_FILE"
+```
+
+**Why the preview needs one:** Terraform compares both apps' settings with the code, and Azure's Reader role can't read all of them. This role could also read secrets saved in the apps' own settings, and pull requests use it, so keep secrets in Key Vault instead.
+
+**Why deployments need one:** before Terraform creates the API, it asks Azure whether the name is free. Azure answers that for the whole subscription, and the deploy identity's main role covers only the resource group. This role allows nothing else.
+
+**Check:** this prints `DOWNS Terraform Preview` and `DOWNS Web App Name Check`. They can take a few minutes to appear.
 
 ```bash
 az_value role definition list --custom-role-only true --resource-group "$RESOURCE_GROUP" \
-  --query "[?roleName=='DOWNS Terraform Preview'].roleName"
+  --query "[?starts_with(roleName, 'DOWNS ')].roleName"
 ```
 
 ### 2.7 What each identity can do
@@ -273,11 +293,12 @@ give_role "$PREVIEW_PRINCIPAL" "Cost Management Reader" "$SUBSCRIPTION_SCOPE"
 give_role "$DEPLOY_PRINCIPAL" "Contributor" "$GROUP_SCOPE"
 give_role "$DEPLOY_PRINCIPAL" "Storage Blob Data Contributor" "$CONTAINER_SCOPE"
 give_role "$DEPLOY_PRINCIPAL" "Cost Management Contributor" "$SUBSCRIPTION_SCOPE"
+give_role "$DEPLOY_PRINCIPAL" "DOWNS Web App Name Check" "$SUBSCRIPTION_SCOPE"
 ```
 
 **Why:** each identity gets only what it needs. The Cost Management roles cover the subscription because the budget alert does. They can't change anything else there.
 
-**Check:** the first command prints the preview identity's four roles, and the second the deploy identity's three.
+**Check:** the first command prints the preview identity's four roles, and the second the deploy identity's four.
 
 ```bash
 az_value role assignment list --assignee "$PREVIEW_PRINCIPAL" --all --query "[].roleDefinitionName"
@@ -426,7 +447,7 @@ expect 2.3 "state storage is locked" CanNotDelete \
   "$(az_value lock list --resource-group "$RESOURCE_GROUP" --query "[?name=='keep-terraform-state'].level")"
 expect 2.3 "state storage keys are off" false \
   "$(az_value storage account show --name "$STORAGE_ACCOUNT" --resource-group "$RESOURCE_GROUP" --query allowSharedKeyAccess)"
-for identity in "$PREVIEW_IDENTITY:4" "$DEPLOY_IDENTITY:3"; do
+for identity in "$PREVIEW_IDENTITY:4" "$DEPLOY_IDENTITY:4"; do
   name=${identity%:*}
   principal=$(az_value identity show --name "$name" --resource-group "$RESOURCE_GROUP" --query principalId)
   expect 2.7 "$name roles" "${identity##*:}" "$(az_value role assignment list --assignee "$principal" --all --query "[].id" | count)"
@@ -600,24 +621,24 @@ az_value resource list --resource-group "$RESOURCE_GROUP" --query "[].name"
 
 To see an error, open the repo's **Actions** tab on GitHub, select the failed run (one execution of a workflow), then the failed job and step.
 
-| Error                                                                                                          | Cause                                                                                    | Fix                                                                                                                                                                                                                                                                     |
-| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AADSTS70021` or `AADSTS700213`, no matching federated identity record found                                   | The trust in Azure doesn't match the repo or what started the workflow                   | Do the check in step 2.8. To correct a trust, delete it in the Azure portal (the identity's **Settings > Federated credentials**), then repeat step 2.8                                                                                                                 |
-| `AuthorizationPermissionMismatch`                                                                              | The role on the state container is missing or hasn't taken effect                        | Wait 10 minutes and try again. If it still fails, do the checks in steps 2.4 and 2.7                                                                                                                                                                                    |
-| `AuthorizationFailed`                                                                                          | An identity is missing a role                                                            | Do the check in step 2.7. If the preview's roles are right, the error names an action it needs, such as `Microsoft.Web/sites/config/list/action`. Add it to the custom role in the Azure portal (the resource group's **Access control (IAM) > Roles**) and to step 2.6 |
-| The preview fails, and nothing has ever been deployed                                                          | The state file doesn't exist yet, and the preview can't create it                        | Do step 6.1, then re-run the preview                                                                                                                                                                                                                                    |
-| `Resource Group "..." was not found`                                                                           | `AZURE_RESOURCE_GROUP` in GitHub is wrong, or the group doesn't exist                    | Do the checks in steps 2.1 and 3.2. Nothing was created                                                                                                                                                                                                                 |
-| `UNAUTHORIZED` or `DENIED` for `ghcr.io/davidderf/downs-operations-web` while Azure creates or updates the app | The package is still private                                                             | Repeat step 4.2, item 3, and its check. Then remove the partly created app, as in the next row                                                                                                                                                                          |
-| `a resource with the ID "..." already exists`, for `azurerm_container_app.operations_web`                      | An earlier run failed while Azure was creating the app, so Terraform didn't record it    | Do [Remove a partly created app](#remove-a-partly-created-app)                                                                                                                                                                                                          |
-| `The token provided does not match expected scopes` in step 4.1                                                | Your GitHub sign-in can't publish packages, or Docker still has the older sign-in        | Repeat all of step 4.1                                                                                                                                                                                                                                                  |
-| `denied: permission_denied: write_package` in **Publish the Operations web image**                             | The repo's workflows can't update the package                                            | Repeat step 4.2, item 2                                                                                                                                                                                                                                                 |
-| `MissingSubscriptionRegistration`                                                                              | A resource provider isn't registered                                                     | Repeat step 2.2                                                                                                                                                                                                                                                         |
-| `Website with given name ... already exists`, or `StorageAccountAlreadyTaken`                                  | These names are shared by everyone on Azure, and someone else has this one               | For the API, change its name in [main.tf](main.tf). For the storage account, change it in step 1.3 and repeat from step 2.3                                                                                                                                             |
-| `Error acquiring the state lock`                                                                               | Another run is using the state, or a stopped run left it locked                          | Check that no deployment is running (`gh run list --workflow build-and-test.yml`). Then do the first terminal block of step 6.1 and its `init` command, and run `terraform -chdir=infrastructure force-unlock <ID>` with the lock ID from the error                     |
-| `It answers 403`, or the live site's API answers 403                                                           | The Free tier's 60 CPU minutes for the day have run out                                  | Wait until the next day (UTC), then re-run the workflow. Usage is in the Azure portal, under the App Service plan's **Quotas**                                                                                                                                          |
-| `There is no previous version to put back.`                                                                    | The first deployment failed                                                              | Fix the error above it, then re-run the workflow                                                                                                                                                                                                                        |
-| A deployment failed, the previous version is back, but an Azure setting is still wrong                         | A failed run puts back the two apps, not the settings that Terraform had already changed | Revert the pull request that caused it. Merging the revert deploys again and puts the settings back                                                                                                                                                                     |
-| The deploy job can't find the artifact named `deployment`                                                      | The artifact (the tested files that one job passes to another) is deleted after a day    | Select **Re-run all jobs**, not **Re-run failed jobs**                                                                                                                                                                                                                  |
+| Error                                                                                                          | Cause                                                                                    | Fix                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AADSTS70021` or `AADSTS700213`, no matching federated identity record found                                   | The trust in Azure doesn't match the repo or what started the workflow                   | Do the check in step 2.8. To correct a trust, delete it in the Azure portal (the identity's **Settings > Federated credentials**), then repeat step 2.8                                                                                                                                                                                |
+| `AuthorizationPermissionMismatch`                                                                              | The role on the state container is missing or hasn't taken effect                        | Wait 10 minutes and try again. If it still fails, do the checks in steps 2.4 and 2.7                                                                                                                                                                                                                                                   |
+| `AuthorizationFailed`                                                                                          | An identity is missing a role                                                            | Do the check in step 2.7. If the roles are right, the error names an action that is missing, such as `Microsoft.Web/sites/config/list/action`. Add it to that identity's custom role in the Azure portal (**Access control (IAM) > Roles**, in the resource group for the preview or the subscription for deployments) and to step 2.6 |
+| The preview fails, and nothing has ever been deployed                                                          | The state file doesn't exist yet, and the preview can't create it                        | Do step 6.1, then re-run the preview                                                                                                                                                                                                                                                                                                   |
+| `Resource Group "..." was not found`                                                                           | `AZURE_RESOURCE_GROUP` in GitHub is wrong, or the group doesn't exist                    | Do the checks in steps 2.1 and 3.2. Nothing was created                                                                                                                                                                                                                                                                                |
+| `UNAUTHORIZED` or `DENIED` for `ghcr.io/davidderf/downs-operations-web` while Azure creates or updates the app | The package is still private                                                             | Repeat step 4.2, item 3, and its check. Then remove the partly created app, as in the next row                                                                                                                                                                                                                                         |
+| `a resource with the ID "..." already exists`, for `azurerm_container_app.operations_web`                      | An earlier run failed while Azure was creating the app, so Terraform didn't record it    | Do [Remove a partly created app](#remove-a-partly-created-app)                                                                                                                                                                                                                                                                         |
+| `The token provided does not match expected scopes` in step 4.1                                                | Your GitHub sign-in can't publish packages, or Docker still has the older sign-in        | Repeat all of step 4.1                                                                                                                                                                                                                                                                                                                 |
+| `denied: permission_denied: write_package` in **Publish the Operations web image**                             | The repo's workflows can't update the package                                            | Repeat step 4.2, item 2                                                                                                                                                                                                                                                                                                                |
+| `MissingSubscriptionRegistration`                                                                              | A resource provider isn't registered                                                     | Repeat step 2.2                                                                                                                                                                                                                                                                                                                        |
+| `Website with given name ... already exists`, or `StorageAccountAlreadyTaken`                                  | These names are shared by everyone on Azure, and someone else has this one               | For the API, change its name in [main.tf](main.tf). For the storage account, change it in step 1.3 and repeat from step 2.3                                                                                                                                                                                                            |
+| `Error acquiring the state lock`                                                                               | Another run is using the state, or a stopped run left it locked                          | Check that no deployment is running (`gh run list --workflow build-and-test.yml`). Then do the first terminal block of step 6.1 and its `init` command, and run `terraform -chdir=infrastructure force-unlock <ID>` with the lock ID from the error                                                                                    |
+| `It answers 403`, or the live site's API answers 403                                                           | The Free tier's 60 CPU minutes for the day have run out                                  | Wait until the next day (UTC), then re-run the workflow. Usage is in the Azure portal, under the App Service plan's **Quotas**                                                                                                                                                                                                         |
+| `There is no previous version to put back.`                                                                    | The first deployment failed                                                              | Fix the error above it, then re-run the workflow                                                                                                                                                                                                                                                                                       |
+| A deployment failed, the previous version is back, but an Azure setting is still wrong                         | A failed run puts back the two apps, not the settings that Terraform had already changed | Revert the pull request that caused it. Merging the revert deploys again and puts the settings back                                                                                                                                                                                                                                    |
+| The deploy job can't find the artifact named `deployment`                                                      | The artifact (the tested files that one job passes to another) is deleted after a day    | Select **Re-run all jobs**, not **Re-run failed jobs**                                                                                                                                                                                                                                                                                 |
 
 To re-run a workflow, open the failed run and select **Re-run jobs**.
 
@@ -683,6 +704,7 @@ for identity in "$PREVIEW_IDENTITY" "$DEPLOY_IDENTITY"; do
   fi
 done
 az role definition delete --name "DOWNS Terraform Preview" --resource-group "$RESOURCE_GROUP"
+az role definition delete --name "DOWNS Web App Name Check" --scope "$SUBSCRIPTION_SCOPE"
 ```
 
 **Why:** the lock also protects the roles on the state container, so it goes first. Deleting an identity before its role assignments would leave them behind.
