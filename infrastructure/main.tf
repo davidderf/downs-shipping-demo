@@ -118,6 +118,21 @@ resource "azurerm_consumption_budget_subscription" "downs" {
     start_date = formatdate("YYYY-MM-01'T'00:00:00'Z'", plantimestamp())
   }
 
+  # The thresholds are percentages of the amount. The first two warn before the $2 a month limit
+  notification {
+    threshold_type = "Actual"
+    threshold      = 20
+    operator       = "GreaterThanOrEqualTo"
+    contact_emails = [var.budget_alert_email]
+  }
+
+  notification {
+    threshold_type = "Forecasted"
+    threshold      = 40
+    operator       = "GreaterThanOrEqualTo"
+    contact_emails = [var.budget_alert_email]
+  }
+
   notification {
     threshold_type = "Actual"
     threshold      = 100

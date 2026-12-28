@@ -64,13 +64,13 @@ Terraform code is in `/infrastructure`. Everything is in West US 2, in `dmd-down
 
 Terraform creates:
 
-| Resource                          | Name                        | Settings                                                                                             |
-| --------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------- |
-| App Service plan                  | `dmd-downs-wus2-asp`        | Linux, F1. Later APIs can share it                                                                   |
-| Operations API (App Service)      | `dmd-downs-ops-wus2-api-as` | Azure's built-in .NET 10 for Linux. HTTPS only, FTP and password-based publishing off, Always On off |
-| Container Apps environment        | `dmd-downs-wus2-cae`        | No Log Analytics workspace, so logs can only be watched live. Later container apps can share it      |
-| Operations web (Container App)    | `dmd-downs-ops-wus2-web-ca` | 0.25 vCPU, 0.5 GiB, 0 to 1 copies, HTTP redirected to HTTPS, one version live at a time              |
-| Budget alert for the subscription | `dmd-downs-budget`          | $5 a month for the whole subscription. Emails the owner when actual spending reaches 100%            |
+| Resource                          | Name                        | Settings                                                                                                    |
+| --------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| App Service plan                  | `dmd-downs-wus2-asp`        | Linux, F1. Later APIs can share it                                                                          |
+| Operations API (App Service)      | `dmd-downs-ops-wus2-api-as` | Azure's built-in .NET 10 for Linux. HTTPS only, FTP and password-based publishing off, Always On off        |
+| Container Apps environment        | `dmd-downs-wus2-cae`        | No Log Analytics workspace, so logs can only be watched live. Later container apps can share it             |
+| Operations web (Container App)    | `dmd-downs-ops-wus2-web-ca` | 0.25 vCPU, 0.5 GiB, 0 to 1 copies, HTTP redirected to HTTPS, one version live at a time                     |
+| Budget alert for the subscription | `dmd-downs-budget`          | $5 a month for the whole subscription. Emails the owner at $1 spent, $2 forecast for the month and $5 spent |
 
 The owner creates these once, and Terraform doesn't manage them:
 

@@ -164,7 +164,7 @@ Allowances are per month unless the table says otherwise. Checked against Micros
 
 Terraform must also:
 
-- Create a $5 budget alert. It warns but doesn't stop charges.
+- Create a $5 budget that emails the owner at $1 spent, $2 forecast for the month and $5 spent. The emails can arrive a day or two late and don't stop charges. Anyone can keep the frontend awake past its free allowance, so the [setup guide](../../infrastructure/README.md#switch-off-the-operations-web-quickly) says how to switch it off.
 - Leave Key Vault purge protection off, so the vault can be fully removed.
 - Set the SQL free offer through the `azapi` provider (`useFreeLimit`, `freeLimitExhaustionBehavior`). The `azurerm_mssql_database` documentation listed no setting for it in December 2026.
 

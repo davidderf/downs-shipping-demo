@@ -660,6 +660,44 @@ az containerapp delete --name dmd-downs-ops-wus2-web-ca --resource-group "$RESOU
 
 **Check:** the first command now says that the app was not found. Then run `terraform apply` again as in step 6.1, or re-run the workflow.
 
+### Switch off the Operations web quickly
+
+Do this if a budget email arrives and you don't know why. Anyone can open the Operations web, and visits that never stop use up the free allowance and then cost money. The emails can arrive a day or two after the spending, and they don't stop it.
+
+Use either the terminal or the Azure portal.
+
+**In the terminal:** do step 1.3 first if this is a new terminal. Then:
+
+```bash
+az containerapp ingress disable --name dmd-downs-ops-wus2-web-ca --resource-group "$RESOURCE_GROUP" --output none
+```
+
+**In the Azure portal:**
+
+1. Open the container app `dmd-downs-ops-wus2-web-ca` and select **Ingress** in its menu.
+2. Clear **Enabled**, then select **Save**.
+
+**Check:** the live address no longer shows the Operations web. The Operations API stays on, but its Free tier can't cost anything.
+
+To see what the money was spent on, open **Cost Management > Cost analysis** in the Azure portal.
+
+To switch the Operations web on again, use either of these:
+
+- **In the terminal:** repeat step 6.1, where the plan says `1 to change`.
+- **In the Azure portal:** on the same **Ingress** page, select **Enabled** and check these settings, then select **Save**:
+
+  | Setting              | Value                               |
+  | -------------------- | ----------------------------------- |
+  | Ingress traffic      | **Accepting traffic from anywhere** |
+  | Ingress type         | **HTTP**                            |
+  | Transport            | **Auto**                            |
+  | Insecure connections | Not allowed                         |
+  | Target port          | `8080`                              |
+
+**Check:** the live address shows the greeting again.
+
+The next merge that changes more than documentation also switches it on, however you switched it off.
+
 ## 8. Remove everything
 
 To remove only the site and keep the setup, do step 8.1. The next merge to `main` that changes more than documentation then creates the site again, and the Operations web gets a new address.

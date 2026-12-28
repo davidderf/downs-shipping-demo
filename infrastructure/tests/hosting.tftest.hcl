@@ -191,11 +191,15 @@ run "budget" {
   }
 
   assert {
-    condition = [
+    condition = toset([
       for notification in azurerm_consumption_budget_subscription.downs.notification :
-      [notification.threshold_type, tostring(notification.threshold), notification.operator, join(",", notification.contact_emails)]
-    ] == [["Actual", "100", "GreaterThanOrEqualTo", "pat@example.com"]]
-    error_message = "One email must go to the supplied address when actual spending reaches 100%."
+      join(" ", [notification.threshold_type, notification.threshold, notification.operator, join(",", notification.contact_emails)])
+      ]) == toset([
+      "Actual 20 GreaterThanOrEqualTo pat@example.com",
+      "Forecasted 40 GreaterThanOrEqualTo pat@example.com",
+      "Actual 100 GreaterThanOrEqualTo pat@example.com",
+    ])
+    error_message = "Emails must go to the supplied address at 1 spent, 2 forecast and 5 spent."
   }
 }
 
