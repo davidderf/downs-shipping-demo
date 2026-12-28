@@ -160,10 +160,13 @@ jobs:
         if: steps.decide.outputs.needs_deploy == 'true'
         run: |
           {
-            echo "## Live on Azure"
+            echo "## The new version is live on Azure"
             echo
             echo "- Operations web: $WEB_URL"
             echo "- Operations API: $API_URL/api/commit-version"
             echo
             terraform -chdir=infrastructure show -json | bash .github/scripts/resource-list.sh
-          } >>"$GITHUB_STEP_SUMMARY"
+          } >>"$GITHUB_STEP_SUMMARY" || {
+            echo "::error::The new version is live. Only the list of Azure resources could not be made."
+            exit 1
+          }
