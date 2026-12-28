@@ -11,5 +11,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/testSetup.ts',
+    // Without this, a test that reads a CSS file gets empty text
+    css: true,
   },
 })

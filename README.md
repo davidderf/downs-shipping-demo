@@ -57,3 +57,5 @@ This way shows changes to the page's code as you save them. You need the [.NET 1
 This repo is released under the MIT License, © 2026 David Derf. See [LICENSE](LICENSE).
 
 It started from David Derf's AI-Assisted Development Starter Kit. Most of the skills in [.claude/skills/](.claude/skills/) are derived from [superpowers](https://github.com/obra/superpowers), © 2025 Jesse Vincent, used under the MIT License. See [.claude/skills/LICENSE](.claude/skills/LICENSE).
+
+The portal's fonts, Nunito and Inter, are used under the SIL Open Font License. See the [Nunito license](src/apps/operations-portal/web/src/theme/fonts/nunito-LICENSE.txt) and the [Inter license](src/apps/operations-portal/web/src/theme/fonts/inter-LICENSE.txt).

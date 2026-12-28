@@ -56,6 +56,16 @@ describe('App', () => {
     expect(document.body).not.toHaveTextContent('Database offline')
   })
 
+  it('hides the error icon from screen readers', async () => {
+    fakeFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    render(<App />)
+    const alert = await screen.findByRole('alert')
+
+    expect(alert.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(alert.textContent).toBe(friendlyMessage)
+  })
+
   it('logs the type of a failure but not its text', async () => {
     fakeFetch.mockRejectedValueOnce(new TypeError('Failed to fetch secret'))
 
