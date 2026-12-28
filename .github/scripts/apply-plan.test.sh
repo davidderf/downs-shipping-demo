@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: bash .github/scripts/apply-plan.test.sh
-# Checks that apply-plan.sh applies the plan, and stops Terraform and fails when it takes too long.
+# Checks that apply-plan.sh applies the plan, and fails when it takes too long, after stopping
+# Terraform but not the provider process that Terraform still needs.
 # A fake terraform command stands in for the real one.
 set -u
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/apply-plan.sh"
@@ -18,7 +19,15 @@ fails)
   echo "Error: from Terraform" >&2
   exit 1
   ;;
-slow) trap 'echo "stopped cleanly" >>"$FAKE_LOG"; exit 1' TERM ;;
+slow)
+  # The real Terraform runs its Azure provider as a second process, and needs it to stop cleanly
+  (
+    trap 'echo "provider was stopped too" >>"$FAKE_LOG"; exit 1' TERM
+    for _ in $(seq 100); do sleep 0.1; done
+  ) &
+  provider=$!
+  trap 'sleep 1; kill -KILL "$provider"; echo "stopped cleanly" >>"$FAKE_LOG"; exit 1' TERM
+  ;;
 stuck) trap '' TERM ;;
 esac
 for _ in $(seq 100); do sleep 0.1; done
@@ -33,7 +42,7 @@ check() {
   local id=$1 out err code log expected_log="-chdir=infrastructure apply -no-color my.tfplan"
   [ -z "$6" ] || expected_log+=$'\n'$6
   : >"$FAKE_LOG"
-  out=$(FAKE_MODE=$2 APPLY_LIMIT_SECONDS=$3 APPLY_STOP_SECONDS=1 bash "$SCRIPT" my.tfplan 2>"$work/err")
+  out=$(FAKE_MODE=$2 APPLY_LIMIT_SECONDS=$3 APPLY_STOP_SECONDS=3 bash "$SCRIPT" my.tfplan 2>"$work/err")
   code=$?
   # Bash can add its own notice about the stopped command first
   err=$(tail -n 1 "$work/err")
