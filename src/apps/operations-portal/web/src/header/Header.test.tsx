@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import downsLogoSvg from '../brand/downs-logo.svg?raw'
 import { Header } from './Header'
 
 describe('Header', () => {
@@ -15,6 +16,25 @@ describe('Header', () => {
     expect(
       within(logoLink).getByAltText('DOWNS Operations Portal Home'),
     ).toBeVisible()
+  })
+
+  it("keeps the logo's space free while it loads", () => {
+    const [, , logoWidth, logoHeight] = downsLogoSvg
+      .match(/viewBox="([^"]+)"/)![1]
+      .split(' ')
+      .map(Number)
+    render(<Header />)
+
+    const link = screen.getByRole('link')
+    const imageHeight = parseFloat(
+      getComputedStyle(within(link).getByRole('img')).height,
+    )
+
+    // If this space is too small, the portal's name jumps when the logo arrives
+    expect(parseFloat(getComputedStyle(link).minWidth)).toBeCloseTo(
+      (imageHeight * logoWidth) / logoHeight,
+      1,
+    )
   })
 
   it("shows the portal's name", () => {
