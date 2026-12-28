@@ -44,12 +44,12 @@ There is no dark mode. Pages look the same whatever the device's setting.
 
 ## Fonts
 
-| Font   | Property         | Use                            | License                                                                                          |
-| ------ | ---------------- | ------------------------------ | ------------------------------------------------------------------------------------------------ |
-| Nunito | `--font-heading` | Headings and the portal's name | [SIL Open Font License](../../src/apps/operations-portal/web/src/theme/fonts/nunito-LICENSE.txt) |
-| Inter  | `--font-body`    | Everything else                | [SIL Open Font License](../../src/apps/operations-portal/web/src/theme/fonts/inter-LICENSE.txt)  |
+| Font   | Property         | Use                            | License                                                                                               |
+| ------ | ---------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Nunito | `--font-heading` | Headings and the portal's name | [SIL Open Font License](../../src/apps/operations-portal/web/public/font-licenses/nunito-LICENSE.txt) |
+| Inter  | `--font-body`    | Everything else                | [SIL Open Font License](../../src/apps/operations-portal/web/public/font-licenses/inter-LICENSE.txt)  |
 
-The portal serves both fonts itself. Don't load fonts from another address. Keep each license file beside its font.
+The portal serves both fonts itself. Don't load fonts from another address. Keep each license file in `public/font-licenses/`, because the font license requires every published copy to include it.
 
 ## Left navigation
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: container.test.sh <image>
 # Checks the built page image: requested URLs must not reach its logs, it must serve its
-# own logo, icon and fonts, and it must not start with an unsafe API address.
+# own logo, icon, fonts and font licenses, and it must not start with an unsafe API address.
 set -u
 image=$1
 
@@ -52,6 +52,12 @@ check logo '200 image/svg+xml' "$(file_type "$logo")"
 check font-count 4 "$(grep -c . <<<"$fonts")"
 for font in $fonts; do
   check "font $font" '200 font/woff2' "$(file_type "$font")"
+done
+# The fonts' license requires every copy of them to include it
+for font_name in Nunito Inter; do
+  license=$(curl -s "$address/font-licenses/${font_name,,}-LICENSE.txt")
+  check "$font_name-copyright" 1 "$(grep -c "^Copyright .* The $font_name Project Authors" <<<"$license")"
+  check "$font_name-license" 1 "$(grep -c '^SIL OPEN FONT LICENSE Version 1.1' <<<"$license")"
 done
 check no-other-address 0 "$(grep -cE '((src|href)=|url\(|@import )["'\'']?(https?:)?//' <<<"$page$styles")"
 check white-logo-not-used 0 "$(grep -c downs-logo-white <<<"$script")"

@@ -58,4 +58,4 @@ This repo is released under the MIT License, © 2026 David Derf. See [LICENSE](L
 
 It started from David Derf's AI-Assisted Development Starter Kit. Most of the skills in [.claude/skills/](.claude/skills/) are derived from [superpowers](https://github.com/obra/superpowers), © 2025 Jesse Vincent, used under the MIT License. See [.claude/skills/LICENSE](.claude/skills/LICENSE).
 
-The portal's fonts, Nunito and Inter, are used under the SIL Open Font License. See the [Nunito license](src/apps/operations-portal/web/src/theme/fonts/nunito-LICENSE.txt) and the [Inter license](src/apps/operations-portal/web/src/theme/fonts/inter-LICENSE.txt).
+The portal's fonts, Nunito and Inter, are used under the SIL Open Font License. See the [Nunito license](src/apps/operations-portal/web/public/font-licenses/nunito-LICENSE.txt) and the [Inter license](src/apps/operations-portal/web/public/font-licenses/inter-LICENSE.txt).
