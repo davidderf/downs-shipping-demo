@@ -718,7 +718,7 @@ The next merge that changes more than documentation also switches it on, however
 
 ## 8. Remove everything
 
-To remove only the site and keep the setup, do step 8.1. The next merge to `main` that changes more than documentation then creates the site again, and the Operations web gets a new address.
+To remove only the site and keep the setup, do step 8.1. The next merge to `main` then creates the site again, even if it changes only documentation, and the Operations web gets a new address. To keep the site removed, do step 8.2 too, before anything is merged.
 
 ### 8.1 Remove the site
 
