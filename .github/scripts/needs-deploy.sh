@@ -41,7 +41,9 @@ if [ "$live_api" = "$this_commit" ]; then
   decide false "Not deploying: this version is already live."
 fi
 
-needs_build=$(git diff --name-only --no-renames "$live_api" "$this_commit" |
+# Looks at each merge, not only at the overall difference. A code change that was reverted leaves no
+# difference, but its failed deployment may have left its Azure settings live.
+needs_build=$(git log --first-parent -m --name-only --no-renames --format= "$live_api..$this_commit" |
   bash "$SCRIPTS/needs-build.sh")
 if [ "$needs_build" = false ]; then
   decide false "Not deploying: only documentation changed since the live version."

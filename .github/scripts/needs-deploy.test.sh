@@ -27,6 +27,23 @@ code=$(commit src/app.cs)
 docs=$(commit infrastructure/README.md)
 newer_code=$(commit infrastructure/main.tf)
 newer_docs=$(commit docs/guide.md)
+
+# merge_pull_request <command that commits> puts the commit on a branch, merges it into the current
+# branch and prints the merge commit
+merge_pull_request() {
+  git switch --quiet -c pull-request
+  "$@" >/dev/null
+  git switch --quiet -
+  git merge --quiet --no-ff --no-edit pull-request >/dev/null
+  git branch --quiet -d pull-request
+  git rev-parse HEAD
+}
+
+merged_docs=$(merge_pull_request commit docs/guide.md)
+merged_code=$(merge_pull_request commit infrastructure/main.tf)
+merged_revert=$(merge_pull_request git revert --no-edit -m 1 "$merged_code")
+merged_docs_after_revert=$(merge_pull_request commit docs/guide.md)
+more_merged_docs=$(merge_pull_request commit infrastructure/README.md)
 not_in_repo=1111111111111111111111111111111111111111
 
 fail=0
@@ -56,6 +73,14 @@ check code-changed true "$docs" "$docs" "$newer_code"
 check code-then-docs true "$docs" "$docs" "$newer_docs"
 check only-docs false "$code" "$code" "$docs"
 check already-live false "$code" "$code" "$code"
+check merged-only-docs false "$newer_docs" "$newer_docs" "$merged_docs"
+check merged-code true "$merged_docs" "$merged_docs" "$merged_code"
+
+# The code change's deployment failed, so the version before it is still recorded as live
+check code-reverted true "$merged_docs" "$merged_docs" "$merged_revert"
+check code-reverted-with-docs-between true "$newer_docs" "$newer_docs" "$merged_revert"
+check code-reverted-then-docs true "$newer_docs" "$newer_docs" "$merged_docs_after_revert"
+check two-docs-merges-after-revert false "$merged_revert" "$merged_revert" "$more_merged_docs"
 
 check both-newer false "$newer_code" "$newer_code" "$docs"
 check api-newer false "$newer_code" "$code" "$docs"
