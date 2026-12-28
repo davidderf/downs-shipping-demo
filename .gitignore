@@ -9,6 +9,11 @@ node_modules/
 dist/
 coverage/
 
+# Terraform (state and plans can hold secrets)
+.terraform/
+*.tfstate*
+*.tfplan
+
 # Local secrets
 .env
 .env.*

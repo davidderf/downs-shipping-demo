@@ -38,6 +38,76 @@ describe('fetchGreeting', () => {
     await expect(fetchGreeting()).rejects.toThrow()
   })
 
+  describe('when the API is too slow', () => {
+    const timeoutError = new DOMException('Took too long', 'TimeoutError')
+
+    function stubTimeout() {
+      const controller = new AbortController()
+      const createTimeout = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(controller.signal)
+      return { controller, createTimeout }
+    }
+
+    it('gives the request a 60-second limit', async () => {
+      const { controller, createTimeout } = stubTimeout()
+      const fakeFetch = stubFetch(Response.json({ message: 'Hello' }))
+
+      await fetchGreeting()
+
+      expect(createTimeout).toHaveBeenCalledWith(60_000)
+      expect(fakeFetch.mock.calls[0][1]?.signal).toBe(controller.signal)
+    })
+
+    it('rejects when no response arrives in time', async () => {
+      const { controller } = stubTimeout()
+      vi.stubGlobal(
+        'fetch',
+        vi.fn<typeof fetch>(
+          (_url, options) =>
+            new Promise((_resolve, reject) => {
+              options?.signal?.addEventListener('abort', () =>
+                reject(options.signal?.reason),
+              )
+            }),
+        ),
+      )
+
+      const greeting = fetchGreeting()
+      controller.abort(timeoutError)
+
+      await expect(greeting).rejects.toBe(timeoutError)
+    })
+
+    it('rejects when the response never finishes', async () => {
+      const { controller } = stubTimeout()
+      let markReadingStarted = () => {}
+      const readingStarted = new Promise<void>((resolve) => {
+        markReadingStarted = resolve
+      })
+      vi.stubGlobal(
+        'fetch',
+        vi.fn<typeof fetch>(async (_url, options) => {
+          const unfinishedBody = new ReadableStream({
+            start(stream) {
+              options?.signal?.addEventListener('abort', () =>
+                stream.error(options.signal?.reason),
+              )
+            },
+            pull: () => markReadingStarted(),
+          })
+          return new Response(unfinishedBody)
+        }),
+      )
+
+      const greeting = fetchGreeting()
+      await readingStarted
+      controller.abort(timeoutError)
+
+      await expect(greeting).rejects.toBe(timeoutError)
+    })
+  })
+
   it('rejects when the page settings did not load', async () => {
     delete window.downsConfig
     stubFetch(Response.json({ message: 'Hello' }))

@@ -5,9 +5,10 @@ import { fetchGreeting } from './greetingApi'
 export function App() {
   const [greeting, setGreeting] = useState<string>()
   const [hasFailed, setHasFailed] = useState(false)
-  const [isRetrying, setIsRetrying] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
 
   async function loadGreeting() {
+    setIsLoading(true)
     try {
       setGreeting(await fetchGreeting())
       setHasFailed(false)
@@ -17,12 +18,7 @@ export function App() {
       })
       setHasFailed(true)
     }
-  }
-
-  async function tryAgain() {
-    setIsRetrying(true)
-    await loadGreeting()
-    setIsRetrying(false)
+    setIsLoading(false)
   }
 
   useEffect(() => {
@@ -32,18 +28,20 @@ export function App() {
   return (
     <main>
       <h1>Operations Portal</h1>
-      {hasFailed ? (
+      {isLoading ? (
+        <p role="status">Loading…</p>
+      ) : hasFailed ? (
         <>
           <p role="alert">
             We&apos;re having trouble loading this page. Please try again in a
             few minutes.
           </p>
-          <button type="button" onClick={tryAgain} disabled={isRetrying}>
+          <button type="button" onClick={loadGreeting}>
             Try again
           </button>
         </>
       ) : (
-        greeting && <p>{greeting}</p>
+        <p>{greeting}</p>
       )}
     </main>
   )

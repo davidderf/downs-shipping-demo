@@ -1,0 +1,173 @@
+# Puts the tested commit live on Azure: first the resources with Terraform, then the Operations
+# API and the Operations web. If any of these fails, both apps get their previous version back.
+# Called by build-and-test after its checks pass on main. The one-time setup that this needs is
+# in infrastructure/README.md.
+#
+# Logs, artifacts and summaries are public: never print or upload a Terraform plan or state.
+name: deploy
+
+on:
+  workflow_call:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Room for apply-plan.sh to reach its own limit (60 minutes), for the apps to be deployed, and for
+    # the previous versions to be put back. GitHub skips that last part when the job reaches this limit
+    timeout-minutes: 120
+    # One deployment at a time. Only one more can wait, and GitHub keeps the last to arrive, which is
+    # usually the newest merge. If an older one arrives last (e.g., a re-run), the newest isn't deployed
+    # until it is re-run or something else is merged. An older version never replaces a newer live one.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    # Don't add an environment: it changes the identity that Azure expects this job to have
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    env:
+      ARM_USE_OIDC: true
+      ARM_CLIENT_ID: ${{ secrets.AZURE_DEPLOY_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_resource_group_name: ${{ vars.AZURE_RESOURCE_GROUP }}
+      TF_VAR_budget_alert_email: ${{ secrets.BUDGET_ALERT_EMAIL }}
+      TF_IN_AUTOMATION: true
+      TF_INPUT: false
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      WEB_IMAGE: ghcr.io/davidderf/downs-operations-web:${{ github.sha }}
+      # Turns "terraform output -json" into the settings that deploy-apps.sh reads
+      OUTPUTS_TO_SETTINGS: >-
+        {
+          API_NAME: .operations_api_name.value,
+          API_URL: .operations_api_url.value,
+          WEB_NAME: .operations_web_name.value,
+          WEB_URL: .operations_web_url.value
+        }
+        | to_entries[] | select(.value != null) | "\(.key)=\(.value)"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The live commits can be older or newer than this one
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deployment
+          path: ${{ runner.temp }}/deployment
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          # The wrapper copies everything Terraform prints into the step's outputs
+          terraform_wrapper: false
+      - name: Sign in to Azure
+        uses: Azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Connect to the Terraform state
+        env:
+          STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+          CONTAINER: ${{ vars.TFSTATE_CONTAINER }}
+        run: |
+          terraform -chdir=infrastructure init -no-color \
+            -backend-config="storage_account_name=$STORAGE_ACCOUNT" \
+            -backend-config="container_name=$CONTAINER"
+          terraform -chdir=infrastructure output -json |
+            jq -r "$OUTPUTS_TO_SETTINGS" >>"$GITHUB_ENV"
+      - name: Read the live versions
+        id: live
+        run: |
+          if [ -z "${API_NAME:-}" ] || [ -z "${WEB_NAME:-}" ]; then
+            echo "Terraform hasn't created the apps yet, so nothing is live."
+            exit 0
+          fi
+          live=$(bash .github/scripts/deploy-apps.sh live)
+          echo "$live"
+          echo "$live" >>"$GITHUB_OUTPUT"
+      - name: Decide whether to deploy
+        id: decide
+        env:
+          LIVE_API_COMMIT: ${{ steps.live.outputs.api_commit }}
+          LIVE_WEB_IMAGE: ${{ steps.live.outputs.web_image }}
+        run: |
+          needs_deploy=$(bash .github/scripts/needs-deploy.sh \
+            "$LIVE_API_COMMIT" "${LIVE_WEB_IMAGE##*:}" "$GITHUB_SHA")
+          echo "needs_deploy=$needs_deploy" >>"$GITHUB_OUTPUT"
+
+      - name: Sign in to GitHub Container Registry
+        if: steps.decide.outputs.needs_deploy == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the Operations web image
+        if: steps.decide.outputs.needs_deploy == 'true'
+        run: |
+          docker load --input "$RUNNER_TEMP/deployment/operations-web.tar"
+          docker push "$WEB_IMAGE"
+      - name: Update the Azure resources
+        id: apply
+        if: steps.decide.outputs.needs_deploy == 'true'
+        run: |
+          plan="$RUNNER_TEMP/deploy.tfplan"
+          terraform -chdir=infrastructure plan -no-color -out="$plan" >/dev/null
+          terraform -chdir=infrastructure show -json "$plan" | bash .github/scripts/plan-summary.sh
+          bash .github/scripts/apply-plan.sh "$plan"
+      # Also after a failed apply, which can leave a replaced app at a new address
+      - name: Read the app names and addresses
+        if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), steps.apply.outcome) }}
+        run: |
+          terraform -chdir=infrastructure output -json |
+            jq -r "$OUTPUTS_TO_SETTINGS" >>"$GITHUB_ENV"
+      # The first sign-in can expire while Terraform runs
+      - name: Sign in to Azure again
+        if: steps.decide.outputs.needs_deploy == 'true'
+        uses: Azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy the apps
+        if: steps.decide.outputs.needs_deploy == 'true'
+        run: |
+          bash .github/scripts/deploy-apps.sh deploy \
+            "$GITHUB_SHA" "$RUNNER_TEMP/deployment/api.zip" "$WEB_IMAGE"
+
+      - name: Sign in to Azure to put back the previous versions
+        if: failure() && steps.decide.outputs.needs_deploy == 'true'
+        uses: Azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Put back the previous versions
+        if: failure() && steps.decide.outputs.needs_deploy == 'true'
+        env:
+          PREVIOUS_API_COMMIT: ${{ steps.live.outputs.api_commit }}
+          PREVIOUS_WEB_IMAGE: ${{ steps.live.outputs.web_image }}
+        run: bash .github/scripts/deploy-apps.sh restore "$PREVIOUS_API_COMMIT" "$PREVIOUS_WEB_IMAGE"
+
+      - name: List what is live
+        if: steps.decide.outputs.needs_deploy == 'true'
+        run: |
+          {
+            echo "## The new version is live on Azure"
+            echo
+            echo "- Operations web: $WEB_URL"
+            echo "- Operations API: $API_URL/api/commit-version"
+            echo
+            terraform -chdir=infrastructure show -json | bash .github/scripts/resource-list.sh
+          } >>"$GITHUB_STEP_SUMMARY" || {
+            echo "::error::The new version is live. Only the list of Azure resources could not be made."
+            exit 1
+          }

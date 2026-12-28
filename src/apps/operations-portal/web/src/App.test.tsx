@@ -79,7 +79,40 @@ describe('App', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('keeps the message, and sends one request, while trying again', async () => {
+  it('shows only the heading and Loading… before the first answer', () => {
+    fakeFetch.mockReturnValueOnce(new Promise(() => {}))
+
+    render(<App />)
+
+    expect(screen.getByRole('status')).toHaveTextContent(/^Loading…$/)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('removes Loading… when the greeting arrives', async () => {
+    fakeFetch.mockResolvedValueOnce(greetingResponse())
+
+    render(<App />)
+    expect(screen.getByRole('status')).toBeVisible()
+    await screen.findByText('Greeting from the response')
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('replaces Loading… with the friendly message when the API is too slow', async () => {
+    fakeFetch.mockRejectedValueOnce(
+      new DOMException('Took too long', 'TimeoutError'),
+    )
+
+    render(<App />)
+    expect(screen.getByRole('status')).toBeVisible()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(friendlyMessage)
+    expect(await findTryAgainButton()).toBeEnabled()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('shows Loading… while trying again', async () => {
     let failRetry = (_error: Error) => {}
     fakeFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     fakeFetch.mockReturnValueOnce(
@@ -88,18 +121,18 @@ describe('App', () => {
       }),
     )
     render(<App />)
-    const button = await findTryAgainButton()
 
-    await userEvent.click(button)
-    await userEvent.click(button)
+    await userEvent.click(await findTryAgainButton())
 
-    expect(screen.getByRole('alert')).toHaveTextContent(friendlyMessage)
-    expect(button).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent(/^Loading…$/)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(fakeFetch).toHaveBeenCalledTimes(2)
 
     failRetry(new TypeError('Failed to fetch'))
 
-    await vi.waitFor(() => expect(button).toBeEnabled())
-    expect(screen.getByRole('alert')).toHaveTextContent(friendlyMessage)
+    expect(await screen.findByRole('alert')).toHaveTextContent(friendlyMessage)
+    expect(await findTryAgainButton()).toBeEnabled()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 })

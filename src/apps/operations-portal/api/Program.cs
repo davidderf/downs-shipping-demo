@@ -1,3 +1,5 @@
+using Downs.OperationsPortal.Api.CommitVersion;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Anything but a full address is refused, because "*" would let every website read the responses
@@ -17,6 +19,8 @@ builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy => policy.WithOrigins(allowedOrigin))
 );
 
+builder.Services.AddSingleton<GetCommitVersionHandler>();
+
 var app = builder.Build();
 
 app.UseCors();
@@ -27,6 +31,8 @@ app.MapGet("/api/greeting", (ILogger<Program> logger) =>
         return new GreetingResponse("Hello from the DOWNS API");
     })
     .AllowAnonymous();
+
+app.MapCommitVersionEndpoints();
 
 app.Run();
 
