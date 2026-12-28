@@ -3,7 +3,7 @@ import './Header.css'
 
 export function Header() {
   return (
-    <header>
+    <header className="portal-header">
       <a href="/">
         <img src={downsLogo} alt="DOWNS Operations Portal Home" />
       </a>

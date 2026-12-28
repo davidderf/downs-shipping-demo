@@ -1,4 +1,4 @@
-header {
+.portal-header {
   --logo-height: 3.75rem;
 
   display: flex;
@@ -11,18 +11,18 @@ header {
   background: var(--color-white);
 }
 
-header a {
+.portal-header a {
   /* Keeps the logo's space free while it loads, so that the name doesn't jump */
   min-width: calc(var(--logo-height) * 876 / 606);
   border-radius: 0.25rem;
 }
 
-header img {
+.portal-header img {
   display: block;
   height: var(--logo-height);
 }
 
-header h1 {
+.portal-header h1 {
   margin: 0;
   padding-left: 1rem;
   border-left: 1px solid var(--color-divider-gray);
@@ -30,14 +30,14 @@ header h1 {
 }
 
 @media (max-width: 30rem) {
-  header {
+  .portal-header {
     --logo-height: 3rem;
 
     column-gap: 0.75rem;
     padding: 0.625rem 1rem;
   }
 
-  header h1 {
+  .portal-header h1 {
     padding-left: 0.75rem;
     font-size: 1.1875rem;
   }

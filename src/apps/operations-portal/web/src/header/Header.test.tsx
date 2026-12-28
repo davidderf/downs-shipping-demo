@@ -37,6 +37,22 @@ describe('Header', () => {
     )
   })
 
+  it('leaves other headers on the page unstyled', () => {
+    render(
+      <>
+        <Header />
+        <article>
+          <header data-testid="article-header" />
+        </article>
+      </>,
+    )
+
+    const articleHeader = getComputedStyle(screen.getByTestId('article-header'))
+
+    expect(articleHeader.display).toBe('block')
+    expect(articleHeader.borderBottomStyle).toBe('none')
+  })
+
   it("shows the portal's name", () => {
     render(<Header />)
 
