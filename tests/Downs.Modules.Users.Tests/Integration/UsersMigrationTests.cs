@@ -1,4 +1,5 @@
 using Downs.Modules.Users.Database;
+using Downs.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Xunit;

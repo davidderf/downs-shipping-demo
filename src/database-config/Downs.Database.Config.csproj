@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Downs.Database.Config.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\lib\modules\Users\Downs.Modules.Users.csproj" />
   </ItemGroup>
 </Project>

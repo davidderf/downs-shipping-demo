@@ -2,7 +2,7 @@ using Microsoft.Data.SqlClient;
 using Testcontainers.MsSql;
 using Xunit;
 
-namespace Downs.Modules.Users.Tests.Integration;
+namespace Downs.Testing;
 
 public sealed class SqlServerFixture : IAsyncLifetime
 {
@@ -26,11 +26,16 @@ public sealed class SqlServerFixture : IAsyncLifetime
         command.CommandText = $"CREATE DATABASE [{databaseName}]";
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
 
-        return new SqlConnection(
+        return ConnectTo(databaseName);
+    }
+
+    public SqlConnection ConnectTo(string databaseName) =>
+        new(
             new SqlConnectionStringBuilder(_container.GetConnectionString())
             {
                 InitialCatalog = databaseName,
+                // Otherwise the driver waits 10 seconds and tries again when a connection fails
+                ConnectRetryCount = 0,
             }.ConnectionString
         );
-    }
 }
