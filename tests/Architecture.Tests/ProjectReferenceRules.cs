@@ -9,6 +9,7 @@ namespace Downs.Architecture.Tests;
 public static class ProjectReferenceRules
 {
     private const string AppsFolder = "src/apps/";
+    private const string DatabaseConfigFolder = "src/database-config/";
 
     public static IReadOnlyList<string> FindViolations(string repositoryRoot) =>
         Directory
@@ -34,6 +35,11 @@ public static class ProjectReferenceRules
             {
                 yield return $"{project} must not reference {referencedProject}: only projects in the {referencedApp} app may.";
             }
+
+            if (IsDatabaseConfig(referencedProject) && !IsDatabaseConfig(project))
+            {
+                yield return $"{project} must not reference {referencedProject}: only its tests may.";
+            }
         }
     }
 
@@ -54,6 +60,9 @@ public static class ProjectReferenceRules
         projectPath.StartsWith(AppsFolder, StringComparison.Ordinal)
             ? projectPath[AppsFolder.Length..].Split('/')[0]
             : null;
+
+    private static bool IsDatabaseConfig(string projectPath) =>
+        projectPath.StartsWith(DatabaseConfigFolder, StringComparison.Ordinal);
 
     private static string ToRepositoryPath(string repositoryRoot, string file) =>
         Path.GetRelativePath(repositoryRoot, file).Replace('\\', '/');
