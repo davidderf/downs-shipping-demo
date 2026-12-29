@@ -16,7 +16,7 @@
 
 ## Global Constraints
 
-- Everything is in `westus2`, in the supplied resource group, with exactly the names in the design's "Azure resources" table.
+- The SQL server and database are in `westus3`. Everything else is in `westus2`. All of it is in the supplied resource group, with exactly the names in the design's "Azure resources" table.
 - The database uses the free offer (`useFreeLimit` true, `freeLimitExhaustionBehavior` `AutoPause`). Never `BillOverUsage`.
 - No subscription ID, tenant ID, client ID, email address, secret or token in the repo, a workflow log, an artifact or a pull request comment. A value in a step's `env` is printed in the log, so read the API identity's client ID inside the step that uses it and mask it first.
 - Never print or upload a Terraform plan or state.
@@ -52,10 +52,10 @@ Nothing is built until this passes, because a refusal would change the design. T
 - **Step 2: The agent checks the region**, read-only:
 
   ```bash
-  az sql db list-editions --location westus2 --edition GeneralPurpose --service-objective GP_S_Gen5_2 --available --output table
+  az sql db list-editions --location westus3 --edition GeneralPurpose --service-objective GP_S_Gen5_2 --available --output table
   ```
 
-  Expected: a row for `GP_S_Gen5_2`. If it is empty or an error, stop and decide with the owner. This can't prove that a server will be accepted. Task 9 does.
+  Expected: a row for `GP_S_Gen5_2`. If it is empty or an error, stop and decide with the owner. This can't prove that a server will be accepted. Task 9 does. West US 2 was checked first, on December 29, 2026, and refused, so the design moved the database.
 
 No files change, so there is no commit.
 
@@ -208,7 +208,7 @@ No files change, so there is no commit.
   - Outputs: `database_server` (full address), `database_name`, `api_identity_name`, `api_identity_client_id` (sensitive)
 
 - **Step 1: Write the failing Terraform tests** with mocked `azurerm` and `azapi`. Assert:
-  - every name in the design's table, `westus2`, and the supplied resource group
+  - every name in the design's table, the supplied resource group, `westus3` for the SQL server and database, and `westus2` for the vault and API identity
   - the server has `azuread_authentication_only` true, no `administrator_login`, TLS `1.2`, and the deploy identity's name and **principal** ID as its administrator
   - the firewall rule runs from `0.0.0.0` to `0.0.0.0`, and is the only one
   - the database is `GP_S_Gen5` with capacity 2, `minCapacity` 0.5, `maxSizeBytes` 34359738368, `requestedBackupStorageRedundancy` `Local`, `useFreeLimit` true and `freeLimitExhaustionBehavior` `AutoPause`
@@ -302,7 +302,7 @@ The owner runs every step that changes Azure from their own computer. The agent 
 
 - **Step 5: Check waking up.** Wait until Azure shows the database as `Paused`, then re-run the workflow without its first part. Expected: the log shows the wait, then success.
 - **Step 6: Check the recreated identity.** The owner deletes the API identity and applies Terraform again, then adds the `trial` credential again. Re-run the workflow. Expected: the API identity still has its access.
-- **Step 7: Check the live API and the preview.** The owner checks for a token with the changed step 6.5. After the owner agrees, open a **draft** pull request with `Closes #31` and the `## Commits` section. Expected: the preview comment says `No changes to Azure resources.`, and `build-and-test` passes.
+- **Step 7: Check the live API and the preview.** The owner checks for a token with the changed step 6.5, and in the same terminal measures the network round trip to the SQL server on port 1433, five times. After the owner agrees, open a **draft** pull request with `Closes #31` and the `## Commits` section. Expected: the preview comment says `No changes to Azure resources.`, and `build-and-test` passes.
 - **Step 8: Remove the trial.** Delete the temporary workflow and helper, with the commit `#31 task: Remove temporary trial workflow`. The owner deletes the deploy identity's `trial` credential, then applies Terraform from `main` in a separate worktree, which removes and purges the new resources. Expected: the deploy identity trusts only `main`, the vault isn't in `az keyvault list-deleted`, and the live site shows the greeting.
 - **Step 9: Search every trial log** for the subscription, tenant and client IDs and the owner's email address. Expected: none found.
 
@@ -313,7 +313,7 @@ The owner runs every step that changes Azure from their own computer. The agent 
 - Modify: `docs/references/project-context.md`
 
 - **Step 1: Make the changes** in the design's "Existing files" list.
-- **Step 2: Record the trial results:** that West US 2 accepts the free offer, that the Free tier supports the API's new identity, and how long the database took to wake.
+- **Step 2: Record the trial results:** that West US 3 accepts the free offer, the network round trip between the regions, that the Free tier supports the API's new identity, and how long the database took to wake.
 - **Step 3: Check** that no sentence still says that `terraform destroy` removes everything at once, or that where user code lives is undecided.
 - **Step 4: Format, stage and stop for review.** Commit: `#31 task: Record database and Key Vault decisions in the project context`
 

@@ -39,6 +39,7 @@ Sign-in needs somewhere to keep staff accounts and keys. Putting the database, t
 - The repo, its logs and its pull request comments are public. No subscription ID, tenant ID or email address may appear in them.
 - The deploy identity is a Contributor on the resource group, so today it can't assign roles.
 - The database pauses after 15 idle minutes, and the first connection after that fails while it wakes.
+- Azure doesn't let this subscription create a SQL server in West US 2 (checked December 29, 2026). West US 3 and Central US are open to it.
 - GitHub's runners and the Free tier API have no private network path to the database.
 
 ## Approaches
@@ -65,21 +66,30 @@ Network access to the database:
 | **Allow connections from Azure (chosen)**     | One fixed rule. Any Azure customer can reach the server, but only our identities can sign in                                           |
 | Open the firewall only during each deployment | Narrower, but a cancelled run leaves the rule open, and the API still needs its own rules for addresses it shares with other customers |
 
+Region for the database:
+
+| Approach                                    | Trade-off                                                                                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Only the database in West US 3 (chosen)** | Nothing live has to move. Database calls travel between regions, so they are slower, and data sent between regions costs $0.02 per GB |
+| Ask Azure to allow West US 2                | Keeps one region, but approval isn't certain and could miss the January 4 release                                                     |
+| Move everything to West US 3                | Keeps one region, but rebuilds the live site and its setup, and the web page gets a new address                                       |
+
 ## Design
 
 ### Azure resources
 
-Terraform creates these in the existing resource group, in West US 2:
+Terraform creates these in the existing resource group. The SQL server and its database are in West US 3, and the Key Vault and API identity are in West US 2:
 
 | Resource          | Name                         | Settings                                                                                                                         |
 | ----------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| SQL server        | `dmd-downs-wus2-sql`         | Microsoft Entra sign-in only, so usernames and passwords are refused. The deploy identity is its administrator. TLS 1.2 or later |
+| SQL server        | `dmd-downs-wus3-sql`         | Microsoft Entra sign-in only, so usernames and passwords are refused. The deploy identity is its administrator. TLS 1.2 or later |
 | SQL firewall rule | Azure's fixed `0.0.0.0` rule | Allows connections from Azure only                                                                                               |
-| Database          | `dmd-downs-wus2-sqldb`       | Free offer, set to `AutoPause`. Serverless General Purpose, up to 2 vCores, backups kept in the same region                      |
+| Database          | `dmd-downs-wus3-sqldb`       | Free offer, set to `AutoPause`. Serverless General Purpose, up to 2 vCores, backups kept in the same region                      |
 | Key Vault         | `dmd-downs-wus2-kv`          | Standard tier. Access by Azure roles only. Purge protection off, and deleted vaults kept for 7 days, the shortest Azure allows   |
 | API identity      | `dmd-downs-ops-wus2-api-id`  | Attached to the Operations API                                                                                                   |
 | Role assignment   |                              | Gives the API identity "Key Vault Secrets User" on this vault only                                                               |
 
+- The resource group stays in West US 2. A resource can be in a different region from its group.
 - The database uses the `azapi` provider, because `azurerm` 5.16.0 has no setting for the free offer. Everything else uses `azurerm`.
 - The API identity is a separate (user-assigned) resource, not one built into the App Service. Terraform can then read its client ID, which the database needs, and replacing the App Service doesn't change it.
 - The API gets no new settings, because it doesn't use either resource yet.
@@ -174,11 +184,11 @@ A short section near the top, "Already set up before the database was added?", l
 The owner's own Azure sign-in can do almost anything, so testing only with it would hide a missing permission. The trial therefore lets a temporary workflow on this branch sign in as the deploy identity and the API identity. Only people who can push to this repo could use that trust, and it is removed in step 7. The live site stays up.
 
 1. Do the new setup steps from the branch.
-2. **Check the region first.** Ask Azure whether this subscription can create a SQL server in West US 2. If not, stop and decide together.
+2. **Check the region first.** Ask Azure whether this subscription can create a SQL server in West US 3. If not, stop and decide together.
 3. As the owner, apply Terraform from the branch, and check that the server and vault names were free. Then add the temporary trust for this branch to both identities.
 4. **As the deploy identity,** in the temporary workflow: remove the SQL server and the vault, then apply Terraform again. This proves its new permissions and that both names can be reused, with the vault recovered. Then run the database config twice, and again after the database has paused. This also proves that GitHub's runners get through the firewall. If they don't, the network choice comes back to the owner.
 5. **As the API identity,** in the temporary workflow: read and change data, and read a test secret that holds no real value. Check that creating a table and changing a secret are refused. Also check that a username and password are refused.
-6. Check that the live API can get a token for its new identity, as step 6.5 of the guide did for a built-in one. Check that the preview on a draft pull request works and shows no unexpected change.
+6. Check that the live API can get a token for its new identity, as step 6.5 of the guide did for a built-in one. From the same terminal, measure how long a network round trip to the SQL server takes, because every database call pays it. Check that the preview on a draft pull request works and shows no unexpected change.
 7. Remove the temporary trust and the temporary workflow, and check that both are gone.
 8. As the owner, apply Terraform from `main`. This removes and purges only the new resources, so the merge creates everything from nothing.
 
@@ -200,6 +210,7 @@ Between steps 3 and 8, nothing else should be merged to `main`, because that dep
 
 **Project context:**
 
+- Say that the database is in West US 3 and why, with its names and the data charge between regions. Done with this design change.
 - Remove "Where does the user and sign-in code live?" from Open decisions, and add `Users` to the modules and the repository layout.
 - Add `/src/database-config` to the repository layout, and its reference rules to the dependency rules.
 - Record under Decisions: how migrations are applied and by which identity, the rule that they must work with the previous version, the network access to the database and Key Vault and why, and the API's user-assigned identity.
