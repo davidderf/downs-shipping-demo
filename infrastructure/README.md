@@ -1,6 +1,6 @@
 # Azure infrastructure and one-time setup
 
-[Terraform](https://developer.hashicorp.com/terraform/intro) manages the Azure resources that run the Operations Portal. After a merge to `main` passes its checks, GitHub updates those resources, then deploys the Operations API and the Operations web. Nobody has to run anything.
+[Terraform](https://developer.hashicorp.com/terraform/intro) manages the Azure resources that run the Operations Portal. After a merge to `main` passes its checks, GitHub updates those resources and the database's tables, then deploys the Operations API and the Operations web. Nobody has to run anything.
 
 GitHub can only do that after the setup in this guide. Do it once, in order, on a Windows computer. Allow about an hour, plus the [trial run](#6-trial-run).
 
@@ -8,19 +8,35 @@ GitHub can only do that after the setup in this guide. Do it once, in order, on 
 
 You create these once. Terraform doesn't manage them, so they stay when the site is removed.
 
-| Resource                                 | Name                           |
-| ---------------------------------------- | ------------------------------ |
-| Resource group                           | `dmd-downs-wus2-rg`            |
-| Storage account for Terraform's records  | `dmddownstfwus2sa`             |
-| Managed identity for pull requests       | `dmd-downs-gh-wus2-preview-id` |
-| Managed identity for deployments         | `dmd-downs-gh-wus2-deploy-id`  |
-| Custom role for the pull request preview | `DOWNS Terraform Preview`      |
+| Resource                                 | Name                                                     |
+| ---------------------------------------- | -------------------------------------------------------- |
+| Resource group                           | `dmd-downs-wus2-rg`                                      |
+| Storage account for Terraform's records  | `dmddownstfwus2sa`                                       |
+| Managed identity for pull requests       | `dmd-downs-gh-wus2-preview-id`                           |
+| Managed identity for deployments         | `dmd-downs-gh-wus2-deploy-id`                            |
+| Custom role for the pull request preview | `DOWNS Terraform Preview`                                |
+| Custom roles for deployments             | `DOWNS Web App Name Check`, `DOWNS Deleted Vault Lookup` |
 
-Terraform creates everything in [main.tf](main.tf): the App Service plan, the two apps, the Container Apps environment and the $5 budget alert.
+Terraform creates the rest:
+
+- **[main.tf](main.tf):** the App Service plan, the two apps, the Container Apps environment and the $5 budget alert.
+- **[data.tf](data.tf):** the SQL server and its database, the Key Vault, and the identity that the Operations API uses to reach them. The server and database are in West US 3, because Azure doesn't let this subscription create a SQL server in West US 2.
 
 ## Keep private values private
 
 This repo is public, and so are its workflow logs. These steps read your subscription ID, tenant ID and other IDs straight into the terminal's memory and send them to GitHub without showing them. Don't paste IDs, your email address or a Terraform plan into an issue, a pull request, a commit or a chat.
+
+## Already set up before the database was added?
+
+Do only these steps, in order, **before** you merge the pull request that adds the database. Without them, its deployment fails.
+
+1. [Sign in](#12-sign-in) and [set the names](#13-set-the-names).
+2. Repeat [step 2.2](#22-resource-providers), which now has two more resource providers. Repeating it is safe. Do its region check too.
+3. Create [the role that looks up deleted vaults](#the-role-that-looks-up-deleted-vaults).
+4. Give the deploy identity [its two roles for the Key Vault](#the-deploy-identitys-roles-for-the-key-vault).
+5. Do the [final check](#5-final-check).
+
+If this is your first time here, skip this section and start at step 1.
 
 ## 1. Tools and sign-in
 
@@ -131,7 +147,7 @@ az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
 ### 2.2 Resource providers
 
 ```bash
-for provider in Microsoft.App Microsoft.Web Microsoft.ManagedIdentity Microsoft.Storage Microsoft.Consumption; do
+for provider in Microsoft.App Microsoft.Web Microsoft.ManagedIdentity Microsoft.Storage Microsoft.Consumption Microsoft.Sql Microsoft.KeyVault; do
   az provider register --namespace "$provider" --wait
 done
 ```
@@ -143,9 +159,17 @@ This can take several minutes.
 **Check:** every line says `Registered`.
 
 ```bash
-for provider in Microsoft.App Microsoft.Web Microsoft.ManagedIdentity Microsoft.Storage Microsoft.Consumption; do
+for provider in Microsoft.App Microsoft.Web Microsoft.ManagedIdentity Microsoft.Storage Microsoft.Consumption Microsoft.Sql Microsoft.KeyVault; do
   echo "$provider: $(az_value provider show --namespace "$provider" --query registrationState)"
 done
+```
+
+Azure doesn't let every subscription create a SQL server in every region. This prints `GP_S_Gen5_2` if the database's region accepts yours. If it prints nothing or an error, see `ProvisioningDisabled` in [Troubleshooting](#7-troubleshooting).
+
+```bash
+az_value sql db list-editions --location westus3 --edition GeneralPurpose \
+  --service-objective GP_S_Gen5_2 --available \
+  --query "[].supportedServiceLevelObjectives[].name"
 ```
 
 ### 2.3 Storage for Terraform's records
@@ -204,10 +228,10 @@ az storage blob list --account-name "$STORAGE_ACCOUNT" --container-name "$CONTAI
 
 A **workflow** is a set of automated steps that GitHub runs, defined by a file in [.github/workflows](../.github/workflows). Two of them need to sign in to Azure:
 
-| Identity | Used by                                                                                       | Can                                             |
-| -------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Preview  | A workflow that comments on pull requests with the Azure changes that merging them would make | Only read                                       |
-| Deploy   | The workflow that updates the live site after a merge to `main`                               | Change this resource group and the budget alert |
+| Identity | Used by                                                                                       | Can                                                                                                      |
+| -------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Preview  | A workflow that comments on pull requests with the Azure changes that merging them would make | Only read                                                                                                |
+| Deploy   | The workflow that updates the live site after a merge to `main`                               | Change this resource group and the budget alert, change the database's tables, and let apps read secrets |
 
 ```bash
 for identity in "$PREVIEW_IDENTITY" "$DEPLOY_IDENTITY"; do
@@ -225,7 +249,7 @@ az_value resource list --resource-group "$RESOURCE_GROUP" \
   --resource-type Microsoft.ManagedIdentity/userAssignedIdentities --query "[].name"
 ```
 
-### 2.6 Two custom roles
+### 2.6 Three custom roles
 
 For the preview:
 
@@ -262,11 +286,29 @@ az role definition create --role-definition "@$ROLE_FILE" --output none
 rm "$ROLE_FILE"
 ```
 
+#### The role that looks up deleted vaults
+
+Also for deployments:
+
+```bash
+ROLE_FILE=$(cygpath -m "$(mktemp)")
+cat >"$ROLE_FILE" <<ROLE
+{
+  "Name": "DOWNS Deleted Vault Lookup",
+  "Description": "Lets deployments check whether a deleted Key Vault can be recovered.",
+  "Actions": ["Microsoft.KeyVault/locations/deletedVaults/read"],
+  "AssignableScopes": ["$SUBSCRIPTION_SCOPE"]
+}
+ROLE
+az role definition create --role-definition "@$ROLE_FILE" --output none
+rm "$ROLE_FILE"
+```
+
 **Why the preview needs one:** Terraform compares both apps' settings with the code, and Azure's Reader role can't read all of them. This role could also read secrets saved in the apps' own settings, and pull requests use it, so keep secrets in Key Vault instead.
 
-**Why deployments need one:** before Terraform creates the API, it asks Azure whether the name is free. Azure answers that for the whole subscription, and the deploy identity's main role covers only the resource group. This role allows nothing else.
+**Why deployments need two:** before Terraform creates the API, it asks Azure whether the name is free. Before it creates the Key Vault, it asks whether a deleted one with the same name can be recovered. Azure answers both for the whole subscription, and the deploy identity's main role covers only the resource group. These roles allow nothing else, so deployments can't delete a vault for good.
 
-**Check:** this prints `DOWNS Terraform Preview` and `DOWNS Web App Name Check`. They can take a few minutes to appear.
+**Check:** this prints `DOWNS Terraform Preview`, `DOWNS Web App Name Check` and `DOWNS Deleted Vault Lookup`. They can take a few minutes to appear.
 
 ```bash
 az_value role definition list --custom-role-only true --resource-group "$RESOURCE_GROUP" \
@@ -296,13 +338,53 @@ give_role "$DEPLOY_PRINCIPAL" "Cost Management Contributor" "$SUBSCRIPTION_SCOPE
 give_role "$DEPLOY_PRINCIPAL" "DOWNS Web App Name Check" "$SUBSCRIPTION_SCOPE"
 ```
 
-**Why:** each identity gets only what it needs. The Cost Management roles cover the subscription because the budget alert does. They can't change anything else there.
-
-**Check:** the first command prints the preview identity's four roles, and the second the deploy identity's four.
+#### The deploy identity's roles for the Key Vault
 
 ```bash
+DEPLOY_PRINCIPAL=$(az_value identity show --name "$DEPLOY_IDENTITY" --resource-group "$RESOURCE_GROUP" --query principalId)
+az role assignment create --assignee-object-id "$DEPLOY_PRINCIPAL" --assignee-principal-type ServicePrincipal \
+  --role "DOWNS Deleted Vault Lookup" --scope "$SUBSCRIPTION_SCOPE" --output none
+
+# The ID is the same in every subscription. It means "Key Vault Secrets User"
+ONLY_READING_SECRETS=$(cat <<'CONDITION'
+(
+ (!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'}))
+ OR
+ (
+  @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {4633458b-17de-408a-b874-0445c86b69e6}
+  AND
+  @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
+ )
+)
+AND
+(
+ (!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'}))
+ OR
+ (
+  @Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {4633458b-17de-408a-b874-0445c86b69e6}
+  AND
+  @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
+ )
+)
+CONDITION
+)
+az role assignment create --assignee-object-id "$DEPLOY_PRINCIPAL" --assignee-principal-type ServicePrincipal \
+  --role "Role Based Access Control Administrator" --scope "$GROUP_SCOPE" \
+  --condition "$ONLY_READING_SECRETS" --condition-version 2.0 --output none
+```
+
+**Why:** each identity gets only what it needs. The Cost Management roles cover the subscription because the budget alert does. They can't change anything else there.
+
+The last role lets deployments give the Operations API its access to the Key Vault. The condition limits it to one role, "Key Vault Secrets User", and to app identities, not people. Code on `main` controls the deploy identity, so review every pull request with that in mind.
+
+**Check:** the first command prints the preview identity's four roles, and the second the deploy identity's six. The third prints `2.0`, which means that the condition is in place.
+
+```bash
+PREVIEW_PRINCIPAL=$(az_value identity show --name "$PREVIEW_IDENTITY" --resource-group "$RESOURCE_GROUP" --query principalId)
 az_value role assignment list --assignee "$PREVIEW_PRINCIPAL" --all --query "[].roleDefinitionName"
 az_value role assignment list --assignee "$DEPLOY_PRINCIPAL" --all --query "[].roleDefinitionName"
+az_value role assignment list --assignee "$DEPLOY_PRINCIPAL" --all \
+  --query "[?roleDefinitionName=='Role Based Access Control Administrator'].conditionVersion"
 ```
 
 ### 2.8 Trust between Azure and GitHub
@@ -440,20 +522,24 @@ expect() { if [ "$3" = "$4" ]; then echo "ok   $2"; else echo "FIX  $2 (step $1)
 count() { grep -c . || true; }
 
 expect 2.1 "resource group" true "$(az group exists --name "$RESOURCE_GROUP" | tr -d '\r')"
-for provider in Microsoft.App Microsoft.Web Microsoft.ManagedIdentity Microsoft.Storage Microsoft.Consumption; do
+for provider in Microsoft.App Microsoft.Web Microsoft.ManagedIdentity Microsoft.Storage Microsoft.Consumption Microsoft.Sql Microsoft.KeyVault; do
   expect 2.2 "$provider" Registered "$(az_value provider show --namespace "$provider" --query registrationState)"
 done
 expect 2.3 "state storage is locked" CanNotDelete \
   "$(az_value lock list --resource-group "$RESOURCE_GROUP" --query "[?name=='keep-terraform-state'].level")"
 expect 2.3 "state storage keys are off" false \
   "$(az_value storage account show --name "$STORAGE_ACCOUNT" --resource-group "$RESOURCE_GROUP" --query allowSharedKeyAccess)"
-for identity in "$PREVIEW_IDENTITY:4" "$DEPLOY_IDENTITY:4"; do
+for identity in "$PREVIEW_IDENTITY:4" "$DEPLOY_IDENTITY:6"; do
   name=${identity%:*}
   principal=$(az_value identity show --name "$name" --resource-group "$RESOURCE_GROUP" --query principalId)
   expect 2.7 "$name roles" "${identity##*:}" "$(az_value role assignment list --assignee "$principal" --all --query "[].id" | count)"
   expect 2.8 "$name trusts GitHub" 1 \
     "$(az_value identity federated-credential list --identity-name "$name" --resource-group "$RESOURCE_GROUP" --query "[].subject" | count)"
 done
+# $principal is now the deploy identity
+expect 2.7 "deploy identity can only give out one role" 2.0 \
+  "$(az_value role assignment list --assignee "$principal" --all \
+    --query "[?roleDefinitionName=='Role Based Access Control Administrator'].conditionVersion")"
 expect 3.2 "GitHub secrets" 5 \
   "$(gh secret list | grep -cE '^(AZURE_(SUBSCRIPTION|TENANT|PREVIEW_CLIENT|DEPLOY_CLIENT)_ID|BUDGET_ALERT_EMAIL)\b')"
 expect 3.2 "GitHub variables" 3 \
@@ -488,11 +574,11 @@ terraform -chdir=infrastructure init -reconfigure \
 terraform -chdir=infrastructure apply
 ```
 
-Read the plan, then type `yes`. It should say `5 to add, 0 to change, 0 to destroy`.
+Read the plan, then type `yes`. It should say `11 to add, 0 to change, 0 to destroy`. If the site is already live without the database, it says `6 to add, 1 to change, 0 to destroy`.
 
 **Why:** this also creates the state file, which the pull request preview can read but not create.
 
-**Check:** the last lines say `Apply complete!` and list four outputs. Then this prints `No changes`:
+**Check:** the last lines say `Apply complete!` and list eight outputs, one of them hidden as `<sensitive>`. Then this prints `No changes`:
 
 ```bash
 terraform -chdir=infrastructure plan | grep "No changes"
@@ -574,27 +660,75 @@ bash .github/scripts/deploy-apps.sh restore "$COMMIT" "$IMAGE"
 
 It ends with `The Operations web is ready.`, and the live site shows the greeting again.
 
-### 6.5 Check that the API can have its own identity
+### 6.5 Check that the API can use its identity
+
+Copy the identity's client ID to the clipboard, without showing it:
 
 ```bash
-az webapp identity assign --name "$API_NAME" --resource-group "$RESOURCE_GROUP" --output none
+terraform -chdir=infrastructure output -raw api_identity_client_id | clip
 ```
 
-Then, in the Azure portal, open the App Service `dmd-downs-ops-wus2-api-as`, select **Development Tools > SSH > Go**, and run this in the page that opens:
+Then, in the Azure portal, open the App Service `dmd-downs-ops-wus2-api-as` and select **Development Tools > SSH > Go**. In the page that opens, run this, paste the client ID and press Enter:
 
 ```bash
-curl -s -H "X-IDENTITY-HEADER: $IDENTITY_HEADER" "$IDENTITY_ENDPOINT?resource=https://vault.azure.net&api-version=2019-08-01" | grep -c access_token
+read -rsp "Client ID: " CLIENT_ID
 ```
 
-**Why:** later features use this identity to reach the database and Key Vault without a password. This checks that the Free tier supports it. The command counts the token instead of showing it.
-
-**Check:** it prints `1`. Back in Git Bash, turn the identity off again:
+Then run this in the same page:
 
 ```bash
-az webapp identity remove --name "$API_NAME" --resource-group "$RESOURCE_GROUP" --output none
+for resource in https://database.windows.net/ https://vault.azure.net; do
+  curl -s -H "X-IDENTITY-HEADER: $IDENTITY_HEADER" "$IDENTITY_ENDPOINT?resource=$resource&client_id=$CLIENT_ID&api-version=2019-08-01" | grep -c access_token
+done
 ```
 
-### 6.6 Time how long the API takes to wake up
+**Why:** later features use this identity to reach the database and Key Vault without a password. This checks that the Free tier supports it. The command counts the tokens instead of showing them.
+
+**Check:** it prints `1` twice.
+
+### 6.6 Configure the database
+
+After a merge, the deploy workflow does this as the deploy identity, which is the database's only administrator. For this trial, make yourself the administrator and let your computer through the firewall.
+
+Azure allows this only because your account is an Owner of the subscription. Anyone else who runs these commands is refused, even though this guide and the server's name are public.
+
+```bash
+SQL_SERVER=dmd-downs-wus3-sql
+MY_ID=$(az_value ad signed-in-user show --query id)
+MY_ADDRESS=$(curl -s4 https://api.ipify.org)
+az sql server ad-admin create --server-name "$SQL_SERVER" --resource-group "$RESOURCE_GROUP" \
+  --display-name trial --object-id "$MY_ID" --output none
+az sql server firewall-rule create --name trial --server "$SQL_SERVER" --resource-group "$RESOURCE_GROUP" \
+  --start-ip-address "$MY_ADDRESS" --end-ip-address "$MY_ADDRESS" --output none
+```
+
+Then run the program that creates the tables and gives the API its access:
+
+```bash
+export DATABASE_SERVER=$(terraform -chdir=infrastructure output -raw database_server)
+export DATABASE_NAME=$(terraform -chdir=infrastructure output -raw database_name)
+export API_IDENTITY_NAME=$(terraform -chdir=infrastructure output -raw api_identity_name)
+export API_IDENTITY_CLIENT_ID=$(terraform -chdir=infrastructure output -raw api_identity_client_id)
+dotnet run --project src/database-config
+```
+
+**Check:** it lists the migrations it applies and ends with `The database is ready for the apps`. The firewall can take 5 minutes to let you in, and the program keeps trying for 10. Run the last command again. This time it says `has no new migrations`.
+
+Then remove your access. The plan should say `0 to add, 1 to change, 0 to destroy`:
+
+```bash
+az sql server firewall-rule delete --name trial --server "$SQL_SERVER" --resource-group "$RESOURCE_GROUP"
+terraform -chdir=infrastructure apply
+```
+
+**Check:** this prints `dmd-downs-gh-wus2-deploy-id`, and then only `AllowAzureServices`.
+
+```bash
+az_value sql server ad-admin list --server-name "$SQL_SERVER" --resource-group "$RESOURCE_GROUP" --query "[].login"
+az_value sql server firewall-rule list --server "$SQL_SERVER" --resource-group "$RESOURCE_GROUP" --query "[].name"
+```
+
+### 6.7 Time how long the API takes to wake up
 
 Leave the site alone for at least 30 minutes, then run this. Do it three times.
 
@@ -606,7 +740,7 @@ curl -s -o NUL -w '%{http_code} after %{time_total} seconds\n' "$API_URL/api/com
 
 **Check:** it prints `200` and less than 60 seconds each time.
 
-### 6.7 Remove and recreate everything
+### 6.8 Remove and recreate everything
 
 Removing everything can take 20 to 30 minutes.
 
@@ -615,33 +749,49 @@ terraform -chdir=infrastructure destroy
 az_value resource list --resource-group "$RESOURCE_GROUP" --query "[].name"
 ```
 
-**Check:** only the storage account and the two identities are listed. Then straight away repeat steps 6.1 and 6.2 to prove that the names can be used again. Finish with `terraform -chdir=infrastructure destroy`, so the first merge starts from nothing.
+**Check:** only the storage account and the two identities are listed. Then straight away repeat steps 6.1 and 6.2 to prove that the names can be used again. This also recovers the deleted Key Vault.
+
+Finish by removing everything again, and this time delete the vault for good, so the first merge starts from nothing:
+
+```bash
+terraform -chdir=infrastructure destroy
+az keyvault purge --name dmd-downs-wus2-kv --location "$LOCATION"
+```
 
 ## 7. Troubleshooting
 
 To see an error, open the repo's **Actions** tab on GitHub, select the failed run (one execution of a workflow), then the failed job and step.
 
-| Error                                                                                                          | Cause                                                                                                     | Fix                                                                                                                                                                                                                                                                                                                                    |
-| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AADSTS70021` or `AADSTS700213`, no matching federated identity record found                                   | The trust in Azure doesn't match the repo or what started the workflow                                    | Do the check in step 2.8. To correct a trust, delete it in the Azure portal (the identity's **Settings > Federated credentials**), then repeat step 2.8                                                                                                                                                                                |
-| `AuthorizationPermissionMismatch`                                                                              | The role on the state container is missing or hasn't taken effect                                         | Wait 10 minutes and try again. If it still fails, do the checks in steps 2.4 and 2.7                                                                                                                                                                                                                                                   |
-| `AuthorizationFailed`                                                                                          | An identity is missing a role                                                                             | Do the check in step 2.7. If the roles are right, the error names an action that is missing, such as `Microsoft.Web/sites/config/list/action`. Add it to that identity's custom role in the Azure portal (**Access control (IAM) > Roles**, in the resource group for the preview or the subscription for deployments) and to step 2.6 |
-| The preview fails, and nothing has ever been deployed                                                          | The state file doesn't exist yet, and the preview can't create it                                         | Do step 6.1, then re-run the preview                                                                                                                                                                                                                                                                                                   |
-| `Resource Group "..." was not found`                                                                           | `AZURE_RESOURCE_GROUP` in GitHub is wrong, or the group doesn't exist                                     | Do the checks in steps 2.1 and 3.2. Nothing was created                                                                                                                                                                                                                                                                                |
-| `UNAUTHORIZED` or `DENIED` for `ghcr.io/davidderf/downs-operations-web` while Azure creates or updates the app | The package is still private                                                                              | Repeat step 4.2, item 3, and its check. Then remove the app, as in the next row                                                                                                                                                                                                                                                        |
-| `a resource with the ID "..." already exists`                                                                  | An earlier run failed or was stopped while Azure was creating the resource, so Terraform didn't record it | Do [Remove a resource that Terraform didn't record](#remove-a-resource-that-terraform-didnt-record)                                                                                                                                                                                                                                    |
-| `Terraform did not finish within 3600 seconds, so it was stopped.`                                             | Azure was much slower than usual                                                                          | Wait 10 minutes, so Azure can finish what it started, then re-run the workflow. If that run reports one of the errors `already exists` or `Error acquiring the state lock`, do the fix in its row                                                                                                                                      |
-| `The token provided does not match expected scopes` in step 4.1                                                | Your GitHub sign-in can't publish packages, or Docker still has the older sign-in                         | Repeat all of step 4.1                                                                                                                                                                                                                                                                                                                 |
-| `denied: permission_denied: write_package` in **Publish the Operations web image**                             | The repo's workflows can't update the package                                                             | Repeat step 4.2, item 2                                                                                                                                                                                                                                                                                                                |
-| `MissingSubscriptionRegistration`                                                                              | A resource provider isn't registered                                                                      | Repeat step 2.2                                                                                                                                                                                                                                                                                                                        |
-| `Website with given name ... already exists`, or `StorageAccountAlreadyTaken`                                  | These names are shared by everyone on Azure, and someone else has this one                                | For the API, change its name in [main.tf](main.tf). For the storage account, change it in step 1.3 and repeat from step 2.3                                                                                                                                                                                                            |
-| `Error acquiring the state lock`                                                                               | Another run is using the state, or a stopped run left it locked                                           | Check that no deployment is running (`gh run list --workflow build-and-test.yml`). Then do the first terminal block of step 6.1 and its `init` command, and run `terraform -chdir=infrastructure force-unlock <ID>` with the lock ID from the error                                                                                    |
-| `It answers 403`, or the live site's API answers 403                                                           | The Free tier's 60 CPU minutes for the day have run out                                                   | Wait until the next day (UTC), then select **Re-run all jobs**, because the tested files may have been deleted by then. Usage is in the Azure portal, under the App Service plan's **Quotas**                                                                                                                                          |
-| `There is no previous version to put back.`                                                                    | The first deployment failed                                                                               | Fix the error above it, then re-run the workflow                                                                                                                                                                                                                                                                                       |
-| A deployment failed, the previous version is back, but an Azure setting is still wrong                         | A failed run puts back the two apps, not the settings that Terraform had already changed                  | Revert the pull request that caused it. Merging the revert deploys again and puts the settings back                                                                                                                                                                                                                                    |
-| The newest merge's deploy job was cancelled, and its version isn't live                                        | Only one deployment can wait while another runs. An older run started waiting later and took its place    | Open the newest merge's run and select **Re-run all jobs**                                                                                                                                                                                                                                                                             |
-| Someone cancelled a deploy job while it was running                                                            | GitHub skips the steps that put back the previous versions, so the site can be half updated               | Do [Recover from a cancelled deployment](#recover-from-a-cancelled-deployment)                                                                                                                                                                                                                                                         |
-| The deploy job can't find the artifact named `deployment`                                                      | The artifact (the tested files that one job passes to another) is deleted after a day                     | Select **Re-run all jobs**, not **Re-run failed jobs**                                                                                                                                                                                                                                                                                 |
+| Error                                                                                                          | Cause                                                                                                                      | Fix                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AADSTS70021` or `AADSTS700213`, no matching federated identity record found                                   | The trust in Azure doesn't match the repo or what started the workflow                                                     | Do the check in step 2.8. To correct a trust, delete it in the Azure portal (the identity's **Settings > Federated credentials**), then repeat step 2.8                                                                                                                                                                                |
+| `AuthorizationPermissionMismatch`                                                                              | The role on the state container is missing or hasn't taken effect                                                          | Wait 10 minutes and try again. If it still fails, do the checks in steps 2.4 and 2.7                                                                                                                                                                                                                                                   |
+| `AuthorizationFailed`                                                                                          | An identity is missing a role                                                                                              | Do the check in step 2.7. If the roles are right, the error names an action that is missing, such as `Microsoft.Web/sites/config/list/action`. Add it to that identity's custom role in the Azure portal (**Access control (IAM) > Roles**, in the resource group for the preview or the subscription for deployments) and to step 2.6 |
+| The preview fails, and nothing has ever been deployed                                                          | The state file doesn't exist yet, and the preview can't create it                                                          | Do step 6.1, then re-run the preview                                                                                                                                                                                                                                                                                                   |
+| `Resource Group "..." was not found`                                                                           | `AZURE_RESOURCE_GROUP` in GitHub is wrong, or the group doesn't exist                                                      | Do the checks in steps 2.1 and 3.2. Nothing was created                                                                                                                                                                                                                                                                                |
+| `UNAUTHORIZED` or `DENIED` for `ghcr.io/davidderf/downs-operations-web` while Azure creates or updates the app | The package is still private                                                                                               | Repeat step 4.2, item 3, and its check. Then remove the app, as in the next row                                                                                                                                                                                                                                                        |
+| `a resource with the ID "..." already exists`                                                                  | An earlier run failed or was stopped while Azure was creating the resource, so Terraform didn't record it                  | Do [Remove a resource that Terraform didn't record](#remove-a-resource-that-terraform-didnt-record)                                                                                                                                                                                                                                    |
+| `Terraform did not finish within 3600 seconds, so it was stopped.`                                             | Azure was much slower than usual                                                                                           | Wait 10 minutes, so Azure can finish what it started, then re-run the workflow. If that run reports one of the errors `already exists` or `Error acquiring the state lock`, do the fix in its row                                                                                                                                      |
+| `The token provided does not match expected scopes` in step 4.1                                                | Your GitHub sign-in can't publish packages, or Docker still has the older sign-in                                          | Repeat all of step 4.1                                                                                                                                                                                                                                                                                                                 |
+| `denied: permission_denied: write_package` in **Publish the Operations web image**                             | The repo's workflows can't update the package                                                                              | Repeat step 4.2, item 2                                                                                                                                                                                                                                                                                                                |
+| `MissingSubscriptionRegistration`                                                                              | A resource provider isn't registered                                                                                       | Repeat step 2.2                                                                                                                                                                                                                                                                                                                        |
+| `Website with given name ... already exists`, or `StorageAccountAlreadyTaken`                                  | These names are shared by everyone on Azure, and someone else has this one                                                 | For the API, change its name in [main.tf](main.tf). For the storage account, change it in step 1.3 and repeat from step 2.3                                                                                                                                                                                                            |
+| `ProvisioningDisabled`, or step 2.2's region check prints nothing                                              | Azure doesn't let your subscription create a SQL server in West US 3                                                       | Run step 2.2's region check with other regions, such as `centralus`. Then change `database_location` and the two `wus3` names in [data.tf](data.tf). Azure keeps every free database of a subscription in the region of the first one                                                                                                  |
+| The SQL server's or Key Vault's name is already taken                                                          | These names are shared by everyone on Azure, and someone else has this one. A deleted vault also keeps its name for 7 days | If the vault was yours, `az keyvault list-deleted --query "[].name"` lists it, and you can delete it for good as in step 8.1. Otherwise change the name in [data.tf](data.tf)                                                                                                                                                          |
+| `AuthorizationFailed` for `Microsoft.Authorization/roleAssignments/write` or `delete`                          | The deploy identity's role for giving access is missing, or its condition refuses the request                              | Do the check in step 2.7. The condition allows only "Key Vault Secrets User", and only for app identities. If a pull request needs to give out another role, change the condition in step 2.7 first                                                                                                                                    |
+| `Step failed: Wait for the database` with SQL error `40615`                                                    | The database's firewall refused GitHub for 10 minutes                                                                      | In the Azure portal, open the SQL server's **Security > Networking** and check that **Allow Azure services and resources to access this server** is on. Then re-run the workflow, which also puts the setting back                                                                                                                     |
+| `Step failed: Wait for the database` with SQL error `40613`                                                    | The database was still paused or unavailable after 10 minutes                                                              | Check the next row. If the allowance isn't used up, re-run the workflow                                                                                                                                                                                                                                                                |
+| Every deployment fails at `Wait for the database`, and the live site still works                               | The database's free allowance for the month may have run out. Azure then keeps it paused until the next month              | In the Azure portal, open the database's **Overview** and look at **Free monthly vCore amount**. If nothing is left, wait until the next month and re-run the workflow. Don't choose to continue with charges: that can't be undone                                                                                                    |
+| `Step failed: Wait for the database` with SQL error `18456`                                                    | The deploy identity isn't the database's administrator                                                                     | Select **Re-run all jobs**. Terraform makes it the administrator again                                                                                                                                                                                                                                                                 |
+| `Step failed: Apply migrations`                                                                                | A migration doesn't work with the live database. The site stays on its previous version                                    | The log names the migration and the SQL error number. Fix it in a new pull request. If the migration was only partly applied, the fix must work from there, because tables are never rolled back                                                                                                                                       |
+| A deployment fails after the pull request that added the Key Vault was reverted                                | Without that pull request's settings, Terraform tries to delete the vault for good, which the deploy identity may not do   | Do [Revert the database and Key Vault](#revert-the-database-and-key-vault)                                                                                                                                                                                                                                                             |
+| `Error acquiring the state lock`                                                                               | Another run is using the state, or a stopped run left it locked                                                            | Check that no deployment is running (`gh run list --workflow build-and-test.yml`). Then do the first terminal block of step 6.1 and its `init` command, and run `terraform -chdir=infrastructure force-unlock <ID>` with the lock ID from the error                                                                                    |
+| `It answers 403`, or the live site's API answers 403                                                           | The Free tier's 60 CPU minutes for the day have run out                                                                    | Wait until the next day (UTC), then select **Re-run all jobs**, because the tested files may have been deleted by then. Usage is in the Azure portal, under the App Service plan's **Quotas**                                                                                                                                          |
+| `There is no previous version to put back.`                                                                    | The first deployment failed                                                                                                | Fix the error above it, then re-run the workflow                                                                                                                                                                                                                                                                                       |
+| A deployment failed, the previous version is back, but an Azure setting is still wrong                         | A failed run puts back the two apps, not the settings that Terraform had already changed                                   | Revert the pull request that caused it. Merging the revert deploys again and puts the settings back                                                                                                                                                                                                                                    |
+| The newest merge's deploy job was cancelled, and its version isn't live                                        | Only one deployment can wait while another runs. An older run started waiting later and took its place                     | Open the newest merge's run and select **Re-run all jobs**                                                                                                                                                                                                                                                                             |
+| Someone cancelled a deploy job while it was running                                                            | GitHub skips the steps that put back the previous versions, so the site can be half updated                                | Do [Recover from a cancelled deployment](#recover-from-a-cancelled-deployment)                                                                                                                                                                                                                                                         |
+| The deploy job can't find the artifact named `deployment`                                                      | The artifact (the tested files that one job passes to another) is deleted after a day                                      | Select **Re-run all jobs**, not **Re-run failed jobs**                                                                                                                                                                                                                                                                                 |
 
 To re-run a workflow, open the failed run and select **Re-run jobs**.
 
@@ -656,6 +806,16 @@ Don't cancel a deploy job while it is running, even if it looks stuck. It stops 
 
 **Check:** the live address shows the greeting, and the run's summary says `The new version is live on Azure`. If the job was cancelled at the very end, the summary is missing and the deploy job's log says `this version is already live` instead.
 
+### Revert the database and Key Vault
+
+Reverting the pull request that added them deletes the database with everything in it, and the Key Vault for good. The deploy identity may not do that, so do it yourself before you merge the revert:
+
+1. Check out the revert's branch.
+2. Do step 6.1 from there. The plan says `0 to add, 1 to change, 6 to destroy`.
+3. Merge the revert.
+
+**Check:** the deployment of the revert succeeds.
+
 ### Remove a resource that Terraform didn't record
 
 Only do this when Terraform says that a resource already exists. Its error names the resource, such as `azurerm_container_app.operations_web`. Delete only that one: the next deployment creates it again.
@@ -666,15 +826,23 @@ Do step 1.3 first if this is a new terminal. Then list what is in Azure:
 az resource list --resource-group "$RESOURCE_GROUP" --query "[].{name:name, state:provisioningState}" --output table
 ```
 
-If the resource is neither `Succeeded` nor `Failed`, Azure is still working on it. Wait a few minutes and list again. Then run the command for the resource in the error:
+The list leaves out firewall rules and role assignments. If the resource is neither `Succeeded` nor `Failed`, Azure is still working on it. Wait a few minutes and list again. Then run the command for the resource in the error:
 
-| Resource in the error                           | Command                                                                                                          |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `azurerm_container_app.operations_web`          | `az containerapp delete --name dmd-downs-ops-wus2-web-ca --resource-group "$RESOURCE_GROUP" --yes`               |
-| `azurerm_container_app_environment.downs`       | `az containerapp env delete --name dmd-downs-wus2-cae --resource-group "$RESOURCE_GROUP" --yes`                  |
-| `azurerm_linux_web_app.operations_api`          | `az webapp delete --name dmd-downs-ops-wus2-api-as --resource-group "$RESOURCE_GROUP" --keep-empty-plan`         |
-| `azurerm_service_plan.downs`                    | `az appservice plan delete --name dmd-downs-wus2-asp --resource-group "$RESOURCE_GROUP" --yes`                   |
-| `azurerm_consumption_budget_subscription.downs` | None. In the Azure portal, open **Cost Management > Budgets** for the subscription and delete `dmd-downs-budget` |
+| Resource in the error                                  | Command                                                                                                                                  |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `azurerm_container_app.operations_web`                 | `az containerapp delete --name dmd-downs-ops-wus2-web-ca --resource-group "$RESOURCE_GROUP" --yes`                                       |
+| `azurerm_container_app_environment.downs`              | `az containerapp env delete --name dmd-downs-wus2-cae --resource-group "$RESOURCE_GROUP" --yes`                                          |
+| `azurerm_linux_web_app.operations_api`                 | `az webapp delete --name dmd-downs-ops-wus2-api-as --resource-group "$RESOURCE_GROUP" --keep-empty-plan`                                 |
+| `azurerm_service_plan.downs`                           | `az appservice plan delete --name dmd-downs-wus2-asp --resource-group "$RESOURCE_GROUP" --yes`                                           |
+| `azurerm_mssql_server.downs`                           | `az sql server delete --name dmd-downs-wus3-sql --resource-group "$RESOURCE_GROUP" --yes`                                                |
+| `azurerm_mssql_firewall_rule.azure_services`           | `az sql server firewall-rule delete --name AllowAzureServices --server dmd-downs-wus3-sql --resource-group "$RESOURCE_GROUP"`            |
+| `azapi_resource.database`                              | `az sql db delete --name dmd-downs-wus3-sqldb --server dmd-downs-wus3-sql --resource-group "$RESOURCE_GROUP" --yes`                      |
+| `azurerm_key_vault.downs`                              | `az keyvault delete --name dmd-downs-wus2-kv --resource-group "$RESOURCE_GROUP"`                                                         |
+| `azurerm_user_assigned_identity.operations_api`        | `az identity delete --name dmd-downs-ops-wus2-api-id --resource-group "$RESOURCE_GROUP"`                                                 |
+| `azurerm_role_assignment.operations_api_reads_secrets` | `az role assignment delete --role "Key Vault Secrets User" --scope "$GROUP_SCOPE/providers/Microsoft.KeyVault/vaults/dmd-downs-wus2-kv"` |
+| `azurerm_consumption_budget_subscription.downs`        | None. In the Azure portal, open **Cost Management > Budgets** for the subscription and delete `dmd-downs-budget`                         |
+
+Deleting the SQL server or the database also deletes the data. A deleted Key Vault keeps its secrets, and the next deployment recovers it.
 
 **Check:** the resource is gone from the list, or from the **Budgets** page. Then run `terraform apply` again as in step 6.1, or re-run the workflow.
 
@@ -728,9 +896,17 @@ Do step 1.3, then the first block and the `init` command of step 6.1. Then:
 terraform -chdir=infrastructure destroy
 ```
 
-This can take 20 to 30 minutes.
+This can take 20 to 30 minutes. It deletes the database with everything in it.
 
 **Check:** it ends with `Destroy complete!`
+
+Azure keeps the deleted Key Vault, with its secrets, for 7 days. If the site is created again in that time, it gets the same vault back. To delete the vault for good now, which can't be undone:
+
+```bash
+az keyvault purge --name dmd-downs-wus2-kv --location "$LOCATION"
+```
+
+**Check:** `az keyvault list-deleted --query "[].name"` doesn't list it.
 
 ### 8.2 Remove the GitHub settings
 
@@ -762,6 +938,7 @@ for identity in "$PREVIEW_IDENTITY" "$DEPLOY_IDENTITY"; do
 done
 az role definition delete --name "DOWNS Terraform Preview" --resource-group "$RESOURCE_GROUP"
 az role definition delete --name "DOWNS Web App Name Check" --scope "$SUBSCRIPTION_SCOPE"
+az role definition delete --name "DOWNS Deleted Vault Lookup" --scope "$SUBSCRIPTION_SCOPE"
 ```
 
 **Why:** the lock also protects the roles on the state container, so it goes first. Deleting an identity before its role assignments would leave them behind.
