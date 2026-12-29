@@ -1,9 +1,11 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/apps/operations-portal/api/Downs.OperationsPortal.Api.csproj" />
+    <Project Path="src/lib/modules/Users/Downs.Modules.Users.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Downs.Architecture.Tests.csproj" />
+    <Project Path="tests/Downs.Modules.Users.Tests/Downs.Modules.Users.Tests.csproj" />
     <Project Path="tests/Downs.OperationsPortal.Api.Tests/Downs.OperationsPortal.Api.Tests.csproj" />
   </Folder>
 </Solution>

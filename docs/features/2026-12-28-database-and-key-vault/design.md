@@ -117,7 +117,8 @@ The deploy identity gets two new permissions, given once by the owner:
 
 ### Tables
 
-- A new `Users` module (`/src/lib/modules/Users`, project `Downs.Modules.Users`) holds the staff user, its DbContext and its migrations.
+- A new `Users` module (`/src/lib/modules/Users`, project `Downs.Modules.Users`) holds the user, its DbContext and its migrations.
+- One `User` covers everyone who signs in: staff now, and customers if they get accounts later. What a person can do comes from their role, not from a separate kind of user.
 - It uses ASP.NET Core Identity's user tables in a `users` SQL schema, with a GUID as each user's ID. It has no role tables, because task 2.3 decides how roles are stored.
 - The columns are ASP.NET Core Identity's standard ones, without its optional passkeys table. The standard phone number column stays, unused. Task 2.2 adds a name column, when something first sets it.
 - The migration history table is in the same schema, so each later module can keep its own.

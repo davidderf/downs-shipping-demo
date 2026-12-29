@@ -63,39 +63,39 @@ No files change, so there is no commit.
 
 **Files:**
 
-- Create in `src/lib/modules/Users/`: `Downs.Modules.Users.csproj`, `StaffUser.cs`, `UsersDbContext.cs`, `UsersDbContextFactory.cs`, `Migrations/` (generated)
+- Create in `src/lib/modules/Users/`: `Downs.Modules.Users.csproj`, `Database/UsersDbContext.cs`, `Database/UsersDbContextFactory.cs`, `Database/Models/User.cs`, `Database/Migrations/` (generated). Namespaces follow the folders
 - Test: `tests/Downs.Modules.Users.Tests/Downs.Modules.Users.Tests.csproj`, `Integration/UsersMigrationTests.cs`
 - Modify: `DOWNS.slnx`, `dotnet-tools.json` (`dotnet-ef` 10.0.16)
 
 **Interfaces:**
 
 - Produces:
-  - `public sealed class StaffUser : IdentityUser<Guid>`, with no added members
-  - `public sealed class UsersDbContext(DbContextOptions<UsersDbContext> options) : IdentityUserContext<StaffUser, Guid>(options)`
+  - `public sealed class User : IdentityUser<Guid>`, with no added members
+  - `public sealed class UsersDbContext(DbContextOptions<UsersDbContext> options) : IdentityUserContext<User, Guid>(options)`
   - `public const string UsersDbContext.SchemaName = "users"`
   - `public static DbContextOptions<UsersDbContext> UsersDbContext.CreateOptions(DbConnection connection)`: SQL Server with retries on failure, and the history table `__EFMigrationsHistory` in the `users` schema
 
 - **Step 1: The owner runs** `dotnet tool restore` after the agent adds `dotnet-ef` to `dotnet-tools.json`.
 - **Step 2: Write the failing tests**, against `mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04` through Testcontainers. One container is shared by the test class, and each test uses its own new database.
 
-| Test                                       | Asserts                                                                                                                                                             |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Migrate_EmptyDatabase_CreatesStaffTables` | The `users` schema holds exactly `AspNetUsers`, `AspNetUserClaims`, `AspNetUserLogins`, `AspNetUserTokens` and `__EFMigrationsHistory`. No other schema has a table |
-| `Migrate_EmptyDatabase_AddsNoRows`         | The four staff tables are empty                                                                                                                                     |
-| `Migrate_Twice_ChangesNothing`             | The second run leaves one history row and the same tables                                                                                                           |
-| `Model_HasNoUnsavedChanges`                | `Database.HasPendingModelChanges()` is false, so a model change without a migration fails the build                                                                 |
+| Test                                      | Asserts                                                                                                                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Migrate_EmptyDatabase_CreatesUserTables` | The `users` schema holds exactly `AspNetUsers`, `AspNetUserClaims`, `AspNetUserLogins`, `AspNetUserTokens` and `__EFMigrationsHistory`. No other schema has a table |
+| `Migrate_EmptyDatabase_AddsNoRows`        | The four user tables are empty                                                                                                                                      |
+| `Migrate_Twice_ChangesNothing`            | The second run leaves one history row and the same tables                                                                                                           |
+| `Model_HasNoUnsavedChanges`               | `Database.HasPendingModelChanges()` is false, so a model change without a migration fails the build                                                                 |
 
 - **Step 3: Run** `dotnet test tests/Downs.Modules.Users.Tests`. Expected: FAIL.
 - **Step 4: Implement.** `UsersDbContextFactory` implements `IDesignTimeDbContextFactory<UsersDbContext>` for `dotnet ef` only, with a connection string that points nowhere real. Then create the migration:
 
   ```bash
-  dotnet ef migrations add CreateStaffUsers --project src/lib/modules/Users
+  dotnet ef migrations add CreateUsers --project src/lib/modules/Users --output-dir Database/Migrations
   ```
 
   Read the generated file: it must create only the four tables, in `users`, with no seed data.
 
 - **Step 5: Run** the tests again, then `dotnet build`. Expected: all pass, zero warnings.
-- **Step 6: Format, stage and stop for review.** Commit: `#31 feature: Add staff user tables`
+- **Step 6: Format, stage and stop for review.** Commit: `#31 feature: Add user tables`
 
 ### Task 3: Reference rules for the database config
 
@@ -148,7 +148,7 @@ No files change, so there is no commit.
   - `18456`, or an error with no SQL number: one attempt, and it throws.
   - `40613` forever: it throws that error after 10 minutes and doesn't try again.
 - **Step 2: Write the failing migrator tests** on SQL Server in Docker:
-  - An empty database: the `users.AspNetUsers` table exists afterwards, and the log names the `CreateStaffUsers` migration.
+  - An empty database: the `users.AspNetUsers` table exists afterwards, and the log names the `CreateUsers` migration.
   - A second run: it succeeds, and the log says that there are no new migrations.
   - A database that already has a table named `users.AspNetUsers`: it throws, and no migration is recorded.
   - A database name that doesn't exist: opening the connection fails, and afterwards the server still has no such database.
@@ -329,7 +329,7 @@ Before the reviews:
 After the merge, record each result in a comment on #31:
 
 - The merge created the database and vault with no manual step, and the run lists both
-- The staff tables exist in the `users` schema and are empty
+- The user tables exist in the `users` schema and are empty
 - The database uses the free offer with `AutoPause`, and allows only Entra sign-in
 - The API identity has only its two database roles and one vault role, and the preview identity has neither
 - The live site shows the greeting
