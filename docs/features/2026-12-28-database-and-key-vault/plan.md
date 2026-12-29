@@ -143,7 +143,7 @@ No files change, so there is no commit.
     - `Task MigrateAsync(SqlConnection connection, CancellationToken cancellationToken)`: every module's context, which is only `UsersDbContext` today
 
 - **Step 1: Write the failing waiter tests** with `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing` 10.11.1):
-  - `CanWaitingFix` is true for `40613` (paused or not available), `40615` (firewall rule not applied yet), `40197`, `40501`, `49918`, `49919`, `49920`, `10053`, `10054`, `10060`, `11001` and `-2`. It is false for `18456` (sign-in refused) and `4060` (no such database).
+  - `CanWaitingFix` is true for `40613` (paused or not available), `40615` (firewall rule not applied yet), `40197`, `40501`, `49918`, `49919`, `49920`, `10053`, `10054`, `10060`, `11001`, `258` (no answer, on GitHub's Linux runners) and `-2`. It is false for `18456` (sign-in refused) and `4060` (no such database).
   - Two `40613` errors and then a success: three attempts, and it returns.
   - `18456`, or an error with no SQL number: one attempt, and it throws.
   - `40613` forever: it throws that error after 10 minutes and doesn't try again.

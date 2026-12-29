@@ -2,6 +2,7 @@ using Downs.Modules.Users.Database;
 using Downs.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Downs.Database.Config.Tests.Integration;
@@ -49,6 +50,28 @@ public sealed class DatabaseMigratorTests(SqlServerFixture sqlServer)
 
         await using var context = new UsersDbContext(UsersDbContext.CreateOptions(connection));
         Assert.Empty(await context.Database.GetAppliedMigrationsAsync(CancellationToken));
+    }
+
+    [Fact]
+    public async Task Migrate_FailsInTheRunner_LogsTheSqlErrorNumber()
+    {
+        await using var connection = await sqlServer.ConnectToNewDatabaseAsync();
+        await connection.OpenAsync(CancellationToken);
+        await ExecuteAsync(connection, "CREATE SCHEMA users");
+        await ExecuteAsync(connection, "CREATE TABLE users.AspNetUsers (Id int)");
+        var logger = new CapturingLogger<DatabaseConfigRunner>();
+
+        var exitCode = await new DatabaseConfigRunner(logger).RunAsync(
+            [new ConfigStep("Apply migrations", _ => MigrateAsync(connection))],
+            CancellationToken
+        );
+
+        Assert.Equal(1, exitCode);
+        var (_, message) = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Error);
+        Assert.Contains("SqlException", message);
+        Assert.Contains("SQL error 2714", message);
+        Assert.Contains("DatabaseMigrator.cs:", message);
+        Assert.DoesNotContain("AspNetUsers", message);
     }
 
     [Fact]
