@@ -45,6 +45,11 @@ check app-budget-and-lookup 0 '| Terraform name | Type | Region |
   "$(resource managed azurerm_consumption_budget_subscription downs)" \
   "$(resource data azurerm_resource_group downs westus2)")"
 
+check other-resource-without-a-region 0 '| Terraform name | Type | Region |
+| --- | --- | --- |
+| `azurerm_mssql_firewall_rule.azure_services` | `azurerm_mssql_firewall_rule` | - |' '' \
+  "$(state "$(resource managed azurerm_mssql_firewall_rule azure_services)")"
+
 check only-a-lookup 0 'Terraform manages no resources.' '' \
   "$(state "$(resource data azurerm_resource_group downs westus2)")"
 check empty-state 0 'Terraform manages no resources.' '' '{"format_version": "1.0"}'

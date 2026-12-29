@@ -1,31 +1,10 @@
-# The mock provider creates nothing and needs no Azure access
+# The mock providers create nothing and need no Azure access
 
 mock_provider "azurerm" {
-  mock_data "azurerm_subscription" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000"
-    }
-  }
-
-  mock_resource "azurerm_service_plan" {
-    defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test-rg/providers/Microsoft.Web/serverFarms/test-asp"
-    }
-  }
-
-  mock_resource "azurerm_linux_web_app" {
-    defaults = {
-      default_hostname = "api.example.com"
-    }
-  }
-
-  mock_resource "azurerm_container_app_environment" {
-    defaults = {
-      id             = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test-rg/providers/Microsoft.App/managedEnvironments/test-cae"
-      default_domain = "environment.example.com"
-    }
-  }
+  source = "./tests/mocks"
 }
+
+mock_provider "azapi" {}
 
 override_data {
   target = data.azurerm_resource_group.downs
