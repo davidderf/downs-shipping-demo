@@ -120,7 +120,7 @@ A console program in `/src/database-config` (project `Downs.Database.Config`). I
 
 The deploy workflow gives it the server, the database, and the API identity's name and client ID. It signs in with the workflow's Azure sign-in and does these in order:
 
-1. **Wait** up to 5 minutes for the database to answer. It retries only errors that waiting can fix, such as a paused database. Any other error fails at once.
+1. **Wait** up to 10 minutes for the database to answer. It retries only errors that waiting can fix, such as a paused database or a new firewall rule, which Azure can take 5 minutes to apply. Any other error fails at once.
 2. **Migrate.** Apply each module's new migrations. With none, nothing changes.
 3. **Give access.** Make sure that the API identity has a database user with exactly two built-in roles: `db_datareader` and `db_datawriter`. If Azure recreated the identity, replace the old user.
 
@@ -208,6 +208,6 @@ Between steps 3 and 8, nothing else should be merged to `main`, because that dep
 
 ## Left to the builder
 
-- File and class names, exact package versions (pinned), and the retry timing within the 5 minutes.
+- File and class names, exact package versions (pinned), and the retry timing within the 10 minutes.
 - How the program is packaged for the deploy job.
 - The new workflow step's time limit, as long as the job still has time to put back the previous versions.
