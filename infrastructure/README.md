@@ -379,14 +379,15 @@ The Azure CLI says that `--condition` and `--condition-version` are in preview. 
 
 The last role lets deployments give the Operations API its access to the Key Vault. The condition limits it to one role, "Key Vault Secrets User", and to app identities, not people. Code on `main` controls the deploy identity, so review every pull request with that in mind.
 
-**Check:** the first command prints the preview identity's four roles, and the second the deploy identity's six. The third prints `2.0`, which means that the condition is in place.
+**Check:** the first command prints the preview identity's four roles, and the second the deploy identity's six. The third prints `same`, which means that Azure has exactly the condition above.
 
 ```bash
 PREVIEW_PRINCIPAL=$(az_value identity show --name "$PREVIEW_IDENTITY" --resource-group "$RESOURCE_GROUP" --query principalId)
 az_value role assignment list --assignee "$PREVIEW_PRINCIPAL" --all --query "[].roleDefinitionName"
 az_value role assignment list --assignee "$DEPLOY_PRINCIPAL" --all --query "[].roleDefinitionName"
-az_value role assignment list --assignee "$DEPLOY_PRINCIPAL" --all \
-  --query "[?roleDefinitionName=='Role Based Access Control Administrator'].conditionVersion"
+LIVE_CONDITION=$(az_value role assignment list --assignee "$DEPLOY_PRINCIPAL" --all \
+  --query "[?roleDefinitionName=='Role Based Access Control Administrator'].condition")
+if [ "$(tr -d '[:space:]' <<<"$LIVE_CONDITION")" = "$(tr -d '[:space:]' <<<"$ONLY_READING_SECRETS")" ]; then echo same; else echo different; fi
 ```
 
 ### 2.8 Trust between Azure and GitHub
@@ -516,7 +517,7 @@ image_visibility
 
 ## 5. Final check
 
-Paste this in a terminal where you have done step 1.3. Every line must start with `ok`. If one doesn't, go back to the step it names.
+Paste this in a terminal where you have done step 1.3. Every line must start with `ok`. If one doesn't, go back to the step it names. To correct a role's condition, first delete the role assignment in the Azure portal (**Access control (IAM) > Role assignments**, in the resource group).
 
 ```bash
 # expect <step> <what> <expected> <actual>
@@ -538,10 +539,13 @@ for identity in "$PREVIEW_IDENTITY:4" "$DEPLOY_IDENTITY:6"; do
   expect 2.8 "$name trusts GitHub" 1 \
     "$(az_value identity federated-credential list --identity-name "$name" --resource-group "$RESOURCE_GROUP" --query "[].subject" | count)"
 done
+# Compares the condition in Azure with the one in step 2.7, which it reads from this guide
+condition_in_guide=$(tr -d '\r' <infrastructure/README.md |
+  sed -n '/^ONLY_READING_SECRETS=/,/^CONDITION$/p' | sed '1d;$d' | tr -d '[:space:]')
 # $principal is now the deploy identity
-expect 2.7 "deploy identity can only give out one role" 2.0 \
+expect 2.7 "deploy identity can only give out one role" "${condition_in_guide:-not found in the guide}" \
   "$(az_value role assignment list --assignee "$principal" --all \
-    --query "[?roleDefinitionName=='Role Based Access Control Administrator'].conditionVersion")"
+    --query "[?roleDefinitionName=='Role Based Access Control Administrator'].condition" | tr -d '[:space:]')"
 expect 3.2 "GitHub secrets" 5 \
   "$(gh secret list | grep -cE '^(AZURE_(SUBSCRIPTION|TENANT|PREVIEW_CLIENT|DEPLOY_CLIENT)_ID|BUDGET_ALERT_EMAIL)\b')"
 expect 3.2 "GitHub variables" 3 \
