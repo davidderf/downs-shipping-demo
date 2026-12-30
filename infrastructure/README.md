@@ -792,6 +792,8 @@ To see an error, open the repo's **Actions** tab on GitHub, select the failed ru
 | `Step failed: Wait for the database` with SQL error `18456`                                                    | The deploy identity isn't the database's administrator                                                                                                                                              | Select **Re-run all jobs**. Terraform makes it the administrator again                                                                                                                                                                                                                                                                 |
 | `Step failed: Apply migrations` or `Step failed: Give the API its access`                                      | Azure may have dropped the connection, which often shows as SQL error `1223`. If it fails again, a migration doesn't work with the live database. The site stays on its previous version either way | Re-run the workflow first, which is safe. If it fails again at `Apply migrations`, the log names the migration and the SQL error number. Fix it in a new pull request. If the migration was only partly applied, the fix must work from there, because tables are never rolled back                                                    |
 | A deployment fails after the pull request that added the Key Vault was reverted                                | Without that pull request's settings, Terraform tries to delete the vault for good, which the deploy identity may not do                                                                            | Do [Revert the database and Key Vault](#revert-the-database-and-key-vault)                                                                                                                                                                                                                                                             |
+| `Deployments may not delete ... Nothing in Azure was changed.`                                                 | A merged pull request removes the SQL server or database, or changes its name, region or another setting that Azure can't change in place. Terraform would delete the database and its data         | Revert that pull request, or correct it in a new one. Every deployment fails until then. To delete the database on purpose, do [step 8.1](#81-remove-the-site), or [Revert the database and Key Vault](#revert-the-database-and-key-vault) when reverting pull request #35                                                             |
+| The same error, but no pull request changed the server or the database                                         | Creating the server or database failed partway, so Terraform marked it to be replaced                                                                                                               | Check it in the Azure portal. If it looks right, do step 1.3, then the first block and `init` command of step 6.1. Run `terraform -chdir=infrastructure untaint <name in the error>`, then re-run the workflow. If it is new, empty and broken, do step 8.1, which removes the whole site, then select **Re-run all jobs**             |
 | `Error acquiring the state lock`                                                                               | Another run is using the state, or a stopped run left it locked                                                                                                                                     | Check that no deployment is running (`gh run list --workflow build-and-test.yml`). Then do the first terminal block of step 6.1 and its `init` command, and run `terraform -chdir=infrastructure force-unlock <ID>` with the lock ID from the error                                                                                    |
 | `It answers 403`, or the live site's API answers 403                                                           | The Free tier's 60 CPU minutes for the day have run out                                                                                                                                             | Wait until the next day (UTC), then select **Re-run all jobs**, because the tested files may have been deleted by then. Usage is in the Azure portal, under the App Service plan's **Quotas**                                                                                                                                          |
 | `There is no previous version to put back.`                                                                    | The first deployment failed                                                                                                                                                                         | Fix the error above it, then re-run the workflow                                                                                                                                                                                                                                                                                       |
@@ -819,9 +821,26 @@ The revert also removes this section from the guide. **Keep this page open until
 
 Reverting that pull request deletes the database with everything in it, and the Key Vault for good. The deploy identity may not do that, so do it yourself before you merge the revert:
 
-1. Create the revert on GitHub, but don't merge it yet. Check out its branch.
-2. Do step 1.3, then step 6.1 from that branch. The plan says `0 to add, 1 to change, 6 to destroy`. Ignore the numbers in that branch's copy of the guide, which are for a new site.
-3. Merge the revert.
+1. Start the revert on a new branch. GitHub's **Revert** button can't do it, because later pull requests changed the same parts of two documents.
+
+   ```bash
+   git fetch origin
+   git switch -c chore/revert-database-and-key-vault origin/main
+   git revert --no-edit 104af77
+   ```
+
+   It stops at conflicts in this guide and in [project-context.md](../docs/references/project-context.md). In each conflict, keep the lower part, which is the text from before the database (**Accept Incoming Change** in VS Code). Then add back anything from the upper part that isn't about the database or the Key Vault. If any other file conflicts, stop: later code uses the database, so this revert is no longer enough.
+
+2. Finish the revert and push it. Open a pull request from the branch on GitHub, but don't merge it yet.
+
+   ```bash
+   git add infrastructure/README.md docs/references/project-context.md
+   git -c core.editor=true revert --continue
+   git push -u origin chore/revert-database-and-key-vault
+   ```
+
+3. Do step 1.3, then step 6.1 from that branch. The plan says `0 to add, 1 to change, 6 to destroy`. Ignore the numbers in that branch's copy of the guide, which are for a new site.
+4. Merge the revert.
 
 **Check:** the deployment of the revert succeeds, and the live site shows the greeting.
 

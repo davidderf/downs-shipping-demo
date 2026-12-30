@@ -125,6 +125,8 @@ jobs:
           plan="$RUNNER_TEMP/deploy.tfplan"
           terraform -chdir=infrastructure plan -no-color -out="$plan" >/dev/null
           terraform -chdir=infrastructure show -json "$plan" | bash .github/scripts/plan-summary.sh
+          terraform -chdir=infrastructure show -json "$plan" |
+            bash .github/scripts/refuse-database-deletion.sh
           bash .github/scripts/apply-plan.sh "$plan"
       # Also after a failed apply, which can leave a replaced app at a new address
       - name: Read the app names and addresses
