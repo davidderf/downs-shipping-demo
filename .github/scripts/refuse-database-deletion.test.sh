@@ -11,13 +11,22 @@ server='Microsoft.Sql/servers@2023-08-01'
 database='Microsoft.Sql/servers/databases@2023-08-01'
 firewall_rule='Microsoft.Sql/servers/firewallRules@2023-08-01'
 
-# change <type> <name> <actions> [Azure type]
+# values [Azure type]
+values() {
+  printf '{%s"email": "pat@example.com", "id": "/subscriptions/00000000-0000-0000-0000-000000000000"}' \
+    "${1:+\"type\": \"$1\", }"
+}
+
+# change <type> <name> <actions> [Azure type] [Azure type after the change]
+# Like Terraform, gives a new resource no values from before, and a deleted one none from after
 change() {
-  local azure_type='' values
-  [ -z "${4:-}" ] || azure_type="\"type\": \"$4\", "
-  values="{$azure_type\"email\": \"pat@example.com\", \"id\": \"/subscriptions/00000000-0000-0000-0000-000000000000\"}"
+  local before after
+  before=$(values "${4:-}")
+  after=$(values "${5:-${4:-}}")
+  [ "$3" != '["create"]' ] || before=null
+  [ "$3" != '["delete"]' ] || after=null
   printf '{"address": "%s.%s[\\"pat@example.com\\"]", "mode": "managed", "type": "%s", "name": "%s", "index": "pat@example.com", "change": {"actions": %s, "before": %s, "after": %s}}' \
-    "$1" "$2" "$1" "$2" "$3" "$values" "$values"
+    "$1" "$2" "$1" "$2" "$3" "$before" "$after"
 }
 
 # plan <change...>
@@ -54,6 +63,9 @@ for actions in '["delete", "create"]' '["create", "delete"]'; do
   check "replace-database $actions" 1 "$database_refused" \
     "$(plan "$(change azapi_resource database "$actions" "$database")")"
 done
+
+check replace-with-another-kind 1 "$database_refused" \
+  "$(plan "$(change azapi_resource database '["delete", "create"]' "$database" "$firewall_rule")")"
 
 check delete-each-kind 1 'Deployments may not delete azurerm_mssql_server.downs. Nothing in Azure was changed.
 Deployments may not delete azurerm_mssql_database.downs. Nothing in Azure was changed.
