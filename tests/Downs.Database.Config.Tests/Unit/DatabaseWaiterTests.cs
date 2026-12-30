@@ -21,6 +21,8 @@ public sealed class DatabaseWaiterTests
     [InlineData(10060)]
     [InlineData(11001)]
     [InlineData(258)]
+    [InlineData(1225)]
+    [InlineData(0)]
     [InlineData(-2)]
     public void CanWaitingFix_TemporaryError_IsTrue(int sqlErrorNumber) =>
         Assert.True(DatabaseWaiter.CanWaitingFix(sqlErrorNumber));

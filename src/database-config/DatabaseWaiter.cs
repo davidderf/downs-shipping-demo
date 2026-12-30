@@ -66,6 +66,8 @@ internal sealed class DatabaseWaiter(
                 or 10060 // the server didn't answer
                 or 11001 // the server's name isn't known yet
                 or 258 // the server didn't answer, as reported on Linux
+                or 1225 // the connection was refused, as reported on Windows
+                or 0 // the connection was refused or dropped, as reported on Linux
                 or -2; // the connection timed out
 
     public static int? FindSqlErrorNumber(Exception exception) =>
