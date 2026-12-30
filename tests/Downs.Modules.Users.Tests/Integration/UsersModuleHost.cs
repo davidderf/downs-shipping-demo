@@ -49,5 +49,16 @@ internal sealed class UsersModuleHost : IAsyncDisposable
         return await work(scope.ServiceProvider.GetRequiredService<TService>());
     }
 
+    public void AssertLogsNeverMention(params string[] privateValues)
+    {
+        Assert.Contains(Logs.Entries, entry => entry.Level == LogLevel.Debug);
+        foreach (var value in privateValues)
+        {
+            Assert.DoesNotContain(Logs.Entries, entry =>
+                entry.Message.Contains(value, StringComparison.OrdinalIgnoreCase)
+            );
+        }
+    }
+
     public async ValueTask DisposeAsync() => await _services.DisposeAsync();
 }

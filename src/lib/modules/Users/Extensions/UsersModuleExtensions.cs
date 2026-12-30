@@ -32,6 +32,8 @@ public static class UsersModuleExtensions
                 options.Password.RequireLowercase = false;
                 options.Password.RequireUppercase = false;
                 options.Password.RequireNonAlphanumeric = false;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddEntityFrameworkStores<UsersDbContext>();
         services
@@ -42,6 +44,7 @@ public static class UsersModuleExtensions
                     .ReplaceDefaultEntities<Guid>()
             );
         services.AddScoped<AccountsHandler>();
+        services.AddScoped<PasswordCheckHandler>();
         return services;
     }
 }

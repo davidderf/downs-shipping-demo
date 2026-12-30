@@ -1,0 +1,88 @@
+using Downs.Modules.Users.Database;
+using Downs.Modules.Users.Database.Models;
+using Downs.Modules.Users.Models;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
+
+namespace Downs.Modules.Users.Handlers;
+
+/// <summary>Checks a username and password, and locks the account after too many wrong ones.</summary>
+public sealed class PasswordCheckHandler(
+    UserManager<User> userManager,
+    UsersDbContext context,
+    ILogger<PasswordCheckHandler> logger
+)
+{
+    private const int MaxSaveAttempts = 10;
+
+    /// <returns>
+    /// Null for a wrong password, an unknown username and a locked account. The caller must not
+    /// tell them apart. They also take different times, so the caller must hide that too.
+    /// </returns>
+    public async Task<CheckedUser?> CheckAsync(string? username, string? password)
+    {
+        logger.LogDebug("Checking a password");
+        // Phone keyboards often add a space after a word
+        var user = await userManager.FindByNameAsync(username?.Trim() ?? "");
+        if (user is null)
+        {
+            logger.LogInformation("Password check refused, unknown username");
+            return null;
+        }
+
+        for (var attempt = 1; attempt <= MaxSaveAttempts; attempt++)
+        {
+            if (await userManager.IsLockedOutAsync(user))
+            {
+                logger.LogInformation(
+                    "Password check refused, account {UserId} is locked",
+                    user.Id
+                );
+                return null;
+            }
+
+            var isCorrect = await userManager.CheckPasswordAsync(user, password ?? "");
+            var result = isCorrect
+                ? await userManager.ResetAccessFailedCountAsync(user)
+                : await userManager.AccessFailedAsync(user);
+            if (result.Succeeded)
+            {
+                return isCorrect ? Accept(user) : await RefuseAsync(user);
+            }
+
+            // Another request changed the account first. Without another try, wrong passwords sent
+            // at the same moment would count as one
+            await context.Entry(user).ReloadAsync();
+        }
+
+        throw new InvalidOperationException(
+            $"The result of a password check could not be saved in {MaxSaveAttempts} attempts."
+        );
+    }
+
+    private CheckedUser Accept(User user)
+    {
+        logger.LogDebug("Password accepted for account {UserId}", user.Id);
+        return new(user.Id, user.SecurityStamp!);
+    }
+
+    private async Task<CheckedUser?> RefuseAsync(User user)
+    {
+        if (await userManager.IsLockedOutAsync(user))
+        {
+            logger.LogWarning(
+                "Locked account {UserId} after too many wrong passwords in a row",
+                user.Id
+            );
+        }
+        else
+        {
+            logger.LogInformation(
+                "Password check refused, wrong password for account {UserId}",
+                user.Id
+            );
+        }
+
+        return null;
+    }
+}

@@ -24,6 +24,8 @@ public sealed partial class AccountsHandler(
     public async Task<CreateAccountResult> CreateAsync(NewAccount account)
     {
         logger.LogDebug("Creating an account");
+        // Signing in ignores spaces around the username too
+        account = account with { Username = account.Username?.Trim() };
         var problems = FindProblems(account);
         if (problems.Count > 0)
         {
@@ -75,7 +77,7 @@ public sealed partial class AccountsHandler(
         logger.LogDebug("Setting an account's password");
         var user =
             IsValidPassword(password) && username is not null
-                ? await userManager.FindByNameAsync(username)
+                ? await userManager.FindByNameAsync(username.Trim())
                 : null;
         if (user is null)
         {
@@ -161,7 +163,6 @@ public sealed partial class AccountsHandler(
         }
     }
 
-    // \z and not $, which also accepts a line break at the end
-    [GeneratedRegex(@"^[A-Za-z0-9._-]{1,50}\z")]
+    [GeneratedRegex(@"^[A-Za-z0-9._-]{1,50}$")]
     private static partial Regex UsernamePattern();
 }

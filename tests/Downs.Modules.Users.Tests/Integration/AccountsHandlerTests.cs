@@ -48,6 +48,16 @@ public sealed class AccountsHandlerTests(SqlServerFixture sqlServer)
     }
 
     [Fact]
+    public async Task Create_SpacesAroundTheUsername_AreRemoved()
+    {
+        await using var host = await UsersModuleHost.StartAsync(sqlServer);
+
+        await CreateAsync(host, Pat with { Username = " pat.example " });
+
+        Assert.Equal("pat.example", Assert.Single(await ReadUsersAsync(host)).UserName);
+    }
+
+    [Fact]
     public async Task Create_UsernameInAnotherCase_IsTaken()
     {
         await using var host = await UsersModuleHost.StartAsync(sqlServer);
@@ -90,7 +100,7 @@ public sealed class AccountsHandlerTests(SqlServerFixture sqlServer)
             { Pat with { Username = " " }, "username" },
             { Pat with { Username = "pat@example.com" }, "username" },
             { Pat with { Username = "pat example" }, "username" },
-            { Pat with { Username = "pat.example\n" }, "username" },
+            { Pat with { Username = "pat\n.example" }, "username" },
             { Pat with { Username = new string('p', 51) }, "username" },
             { Pat with { FirstName = null }, "firstName" },
             { Pat with { FirstName = " " }, "firstName" },
@@ -162,7 +172,7 @@ public sealed class AccountsHandlerTests(SqlServerFixture sqlServer)
             )
         );
 
-        var wasSet = await SetPasswordAsync(host, "PAT.example", "a new long password");
+        var wasSet = await SetPasswordAsync(host, " PAT.example ", "a new long password");
 
         Assert.True(wasSet);
         Assert.True(await HasPasswordAsync(host, "a new long password"));
@@ -247,16 +257,8 @@ public sealed class AccountsHandlerTests(SqlServerFixture sqlServer)
         return result == PasswordVerificationResult.Success;
     }
 
-    private static void AssertNothingPrivateLogged(UsersModuleHost host)
-    {
-        Assert.Contains(host.Logs.Entries, entry => entry.Level == LogLevel.Debug);
-        foreach (var value in (string[])["pat.example", "Example", Password, "a new long password"])
-        {
-            Assert.DoesNotContain(host.Logs.Entries, entry =>
-                entry.Message.Contains(value, StringComparison.OrdinalIgnoreCase)
-            );
-        }
-    }
+    private static void AssertNothingPrivateLogged(UsersModuleHost host) =>
+        host.AssertLogsNeverMention("pat.example", "Example", Password, "a new long password");
 
     // Identity runs added validators after its own, which checks that the username is free
     private sealed class RunOnceAfterUsernameCheck(Func<Task> work) : IUserValidator<User>

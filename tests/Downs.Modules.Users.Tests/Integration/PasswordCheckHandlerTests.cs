@@ -1,0 +1,171 @@
+using Downs.Modules.Users.Database;
+using Downs.Modules.Users.Database.Models;
+using Downs.Modules.Users.Handlers;
+using Downs.Modules.Users.Models;
+using Downs.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Xunit;
+
+namespace Downs.Modules.Users.Tests.Integration;
+
+public sealed class PasswordCheckHandlerTests(SqlServerFixture sqlServer)
+    : IClassFixture<SqlServerFixture>
+{
+    private const string Password = "correct horse battery";
+    private const string WrongPassword = "wrong horse battery";
+
+    [Theory]
+    [InlineData("pat.example")]
+    [InlineData("Pat.Example")]
+    [InlineData(" pat.example ")]
+    public async Task Check_CorrectPassword_ReturnsTheUser(string username)
+    {
+        await using var host = await StartWithPatAsync();
+
+        var user = await CheckAsync(host, Password, username);
+
+        var stored = await ReadPatAsync(host);
+        Assert.Equal(new CheckedUser(stored.Id, stored.SecurityStamp!), user);
+    }
+
+    [Fact]
+    public async Task Check_PasswordWithSpacesAtTheEnds_IsExact()
+    {
+        await using var host = await StartWithPatAsync(" spaces at the ends ");
+
+        Assert.NotNull(await CheckAsync(host, " spaces at the ends "));
+        Assert.Null(await CheckAsync(host, "spaces at the ends"));
+    }
+
+    [Theory]
+    [InlineData("pat.example", WrongPassword)]
+    [InlineData("nobody.example", Password)]
+    [InlineData(null, Password)]
+    [InlineData("", Password)]
+    [InlineData("pat.example", null)]
+    [InlineData("pat.example", "")]
+    public async Task Check_WrongUnknownOrEmpty_ReturnsNull(string? username, string? password)
+    {
+        await using var host = await StartWithPatAsync();
+
+        Assert.Null(await CheckAsync(host, password, username));
+    }
+
+    [Fact]
+    public async Task Check_FiveWrong_LocksFor15Minutes()
+    {
+        await using var host = await StartWithPatAsync();
+
+        await EnterWrongPasswordsAsync(host, 5);
+
+        Assert.Null(await CheckAsync(host, Password));
+        await LetLockTimePassAsync(host, TimeSpan.FromMinutes(14.5));
+        Assert.Null(await CheckAsync(host, Password));
+        await LetLockTimePassAsync(host, TimeSpan.FromMinutes(0.5));
+        Assert.NotNull(await CheckAsync(host, Password));
+    }
+
+    [Fact]
+    public async Task Check_WrongPasswordsWhileLocked_DoNotLockForLonger()
+    {
+        await using var host = await StartWithPatAsync();
+        await EnterWrongPasswordsAsync(host, 5);
+
+        await LetLockTimePassAsync(host, TimeSpan.FromMinutes(10));
+        await EnterWrongPasswordsAsync(host, 5);
+        await LetLockTimePassAsync(host, TimeSpan.FromMinutes(5));
+
+        Assert.NotNull(await CheckAsync(host, Password));
+    }
+
+    [Fact]
+    public async Task Check_FourWrongThenCorrect_RestartsCount()
+    {
+        await using var host = await StartWithPatAsync();
+
+        await EnterWrongPasswordsAsync(host, 4);
+        Assert.NotNull(await CheckAsync(host, Password));
+        await EnterWrongPasswordsAsync(host, 4);
+
+        Assert.NotNull(await CheckAsync(host, Password));
+    }
+
+    [Fact]
+    public async Task Check_WrongPasswordsTogether_AllCount()
+    {
+        await using var host = await StartWithPatAsync();
+
+        await Task.WhenAll(
+            Enumerable.Range(0, 5).Select(_ => Task.Run(() => CheckAsync(host, WrongPassword)))
+        );
+
+        Assert.Null(await CheckAsync(host, Password));
+        Assert.Single(host.Logs.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task Check_AccountLocks_LogsOneWarningWithTheId()
+    {
+        await using var host = await StartWithPatAsync();
+        var user = await ReadPatAsync(host);
+
+        await EnterWrongPasswordsAsync(host, 6);
+        await CheckAsync(host, Password, "nobody.example");
+
+        var warning = Assert.Single(host.Logs.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains(user.Id.ToString(), warning.Message);
+        host.AssertLogsNeverMention(
+            "pat.example",
+            "nobody.example",
+            "Example",
+            Password,
+            WrongPassword
+        );
+    }
+
+    private async Task<UsersModuleHost> StartWithPatAsync(string password = Password)
+    {
+        var host = await UsersModuleHost.StartAsync(sqlServer);
+        var result = await host.RunAsync<AccountsHandler, CreateAccountResult>(handler =>
+            handler.CreateAsync(new("pat.example", "Pat", "Example", password))
+        );
+        Assert.NotNull(result.UserId);
+        return host;
+    }
+
+    private static Task<CheckedUser?> CheckAsync(
+        UsersModuleHost host,
+        string? password,
+        string? username = "pat.example"
+    ) =>
+        host.RunAsync<PasswordCheckHandler, CheckedUser?>(handler =>
+            handler.CheckAsync(username, password)
+        );
+
+    private static async Task EnterWrongPasswordsAsync(UsersModuleHost host, int times)
+    {
+        for (var i = 0; i < times; i++)
+        {
+            Assert.Null(await CheckAsync(host, WrongPassword));
+        }
+    }
+
+    // Identity reads the computer's clock, so the stored time moves instead
+    private static Task<int> LetLockTimePassAsync(UsersModuleHost host, TimeSpan time) =>
+        host.RunAsync<UsersDbContext, int>(context =>
+            context.Users.ExecuteUpdateAsync(
+                users =>
+                    users.SetProperty(
+                        user => user.LockoutEnd,
+                        user => user.LockoutEnd!.Value.AddSeconds(-time.TotalSeconds)
+                    ),
+                TestContext.Current.CancellationToken
+            )
+        );
+
+    private static Task<User> ReadPatAsync(UsersModuleHost host) =>
+        host.RunAsync<UsersDbContext, User>(context =>
+            context.Users.SingleAsync(TestContext.Current.CancellationToken)
+        );
+}
