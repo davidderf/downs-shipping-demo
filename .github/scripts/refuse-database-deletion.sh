@@ -17,9 +17,12 @@ if ! refused=$(jq --null-input --raw-output '
     end;
 
   input
-  | if has("format_version") then . else error end
-  | .resource_changes[]?
-  | select(.mode == "managed" and (.change.actions | index("delete")) and is_protected)
+  # A Terraform state has a format_version too, but only a plan has planned_values
+  | if has("format_version") and has("planned_values") then . else error end
+  # Terraform leaves out resource_changes when there are none
+  | (.resource_changes // [])[]
+  | if (.type | type) == "string" and (.change.actions | type) == "array" then . else error end
+  | select(.mode != "data" and (.change.actions | index("delete")) and is_protected)
   | "\(.type).\(.name)"
 ' 2>/dev/null | tr -d '\r'); then
   # The error from jq can quote the input, so it is not shown

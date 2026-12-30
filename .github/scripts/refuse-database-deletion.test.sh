@@ -24,7 +24,7 @@ change() {
 plan() {
   local changes
   changes=$(printf '%s,' "$@")
-  printf '{"format_version": "1.2", "variables": {"budget_alert_email": {"value": "pat@example.com"}}, "resource_changes": [%s]}' \
+  printf '{"format_version": "1.2", "planned_values": {}, "variables": {"budget_alert_email": {"value": "pat@example.com"}}, "resource_changes": [%s]}' \
     "${changes%,}"
 }
 
@@ -44,6 +44,7 @@ check() {
   fi
 }
 
+server_refused='Deployments may not delete azurerm_mssql_server.downs. Nothing in Azure was changed.'
 database_refused='Deployments may not delete azapi_resource.database. Nothing in Azure was changed.'
 
 check delete-database 1 "$database_refused" \
@@ -81,7 +82,7 @@ check delete-other-resources 0 '' "$(plan \
   "$(change azurerm_key_vault downs '["delete"]')" \
   "$(change azapi_resource rule '["delete"]' "$firewall_rule")")"
 
-check no-resources 0 '' '{"format_version": "1.2"}'
+check no-resources 0 '' '{"format_version": "1.2", "planned_values": {}}'
 
 unreadable='The Terraform plan could not be checked for database deletions. Nothing in Azure was changed.'
 check unknown-azapi-kind 1 "$unreadable" "$(plan "$(change azapi_resource database '["delete"]')")"
@@ -89,5 +90,16 @@ check not-json 1 "$unreadable" 'Error: pat@example.com is not allowed'
 check broken-json 1 "$unreadable" '{"format_version": "1.2", "email": "pat@example.com"'
 check other-json 1 "$unreadable" '{"email": "pat@example.com"}'
 check empty 1 "$unreadable" ''
+check state 1 "$unreadable" '{"format_version": "1.0", "values": {"root_module": {}}}'
+check changes-not-a-list 1 "$unreadable" \
+  '{"format_version": "1.2", "planned_values": {}, "resource_changes": "pat@example.com"}'
+check no-change 1 "$unreadable" \
+  "$(plan '{"mode": "managed", "type": "azurerm_mssql_server", "name": "downs"}')"
+check no-actions 1 "$unreadable" \
+  "$(plan '{"mode": "managed", "type": "azurerm_mssql_server", "name": "downs", "change": {}}')"
+check no-type 1 "$unreadable" \
+  "$(plan '{"mode": "managed", "name": "downs", "change": {"actions": ["delete"]}}')"
+check no-mode 1 "$server_refused" \
+  "$(plan '{"type": "azurerm_mssql_server", "name": "downs", "change": {"actions": ["delete"]}}')"
 
 exit $fail
