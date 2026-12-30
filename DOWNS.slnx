@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/apps/operations-portal/api/Downs.OperationsPortal.Api.csproj" />
     <Project Path="src/database-config/Downs.Database.Config.csproj" />
+    <Project Path="src/lib/shared/Downs.Shared.csproj" />
     <Project Path="src/lib/modules/Users/Downs.Modules.Users.csproj" />
   </Folder>
   <Folder Name="/tests/">

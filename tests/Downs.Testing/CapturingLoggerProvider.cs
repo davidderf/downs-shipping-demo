@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 
-namespace Downs.OperationsPortal.Api.Tests.Integration;
+namespace Downs.Testing;
 
-internal sealed class CapturingLoggerProvider : ILoggerProvider, ILogger
+public sealed class CapturingLoggerProvider : ILoggerProvider, ILogger
 {
     public ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
 

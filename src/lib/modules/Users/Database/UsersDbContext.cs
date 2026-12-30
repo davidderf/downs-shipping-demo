@@ -12,10 +12,13 @@ public sealed class UsersDbContext(DbContextOptions<UsersDbContext> options)
 
     public DbSet<Session> Sessions => Set<Session>();
 
-    public static DbContextOptions<UsersDbContext> CreateOptions(DbConnection connection)
+    public static DbContextOptions<UsersDbContext> CreateOptions(
+        DbConnection connection,
+        bool contextOwnsConnection = false
+    )
     {
         var options = new DbContextOptionsBuilder<UsersDbContext>();
-        options.UseSqlServer(connection, sqlServer =>
+        options.UseSqlServer(connection, contextOwnsConnection, sqlServer =>
             sqlServer
                 .EnableRetryOnFailure()
                 // Each module keeps its own history, so modules migrate independently

@@ -1,3 +1,4 @@
+using Downs.Shared.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace Downs.Database.Config;
