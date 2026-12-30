@@ -32,6 +32,11 @@ resource "azurerm_linux_web_app" "operations_api" {
   ftp_publish_basic_authentication_enabled       = false
   webdeploy_publish_basic_authentication_enabled = false
 
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.operations_api.id]
+  }
+
   site_config {
     # The Free tier doesn't allow Always On
     always_on  = false

@@ -1,7 +1,7 @@
 # Builds and tests every pull request into main and every push to main. The check is
 # required on main, so it has no path filters: GitHub leaves a required check pending
 # when a filter skips its workflow. Documentation-only pull requests skip the build steps.
-# A push to main also hands the tested API and web to the deploy workflow.
+# A push to main also hands the tested API, web and database config to the deploy workflow.
 name: build-and-test
 
 on:
@@ -99,6 +99,7 @@ jobs:
           mkdir "$RUNNER_TEMP/deployment"
           dotnet publish src/apps/operations-portal/api -c Release \
             "-p:SourceRevisionId=$GITHUB_SHA" "-p:DeploymentZip=$RUNNER_TEMP/deployment/api.zip"
+          dotnet publish src/database-config -c Release --output "$RUNNER_TEMP/deployment/database-config"
           image="ghcr.io/davidderf/downs-operations-web:$GITHUB_SHA"
           docker tag "$(docker compose config --images web | grep -- '-web$')" "$image"
           docker save --output "$RUNNER_TEMP/deployment/operations-web.tar" "$image"

@@ -14,8 +14,10 @@ if ! jq --null-input --raw-output '
     else
       "| Terraform name | Type | Region |",
       "| --- | --- | --- |",
-      # Only the budget has no region
-      (.[] | "| `\(.type).\(.name)` | `\(.type)` | \(.values.location // "Whole subscription") |")
+      # Only the budget covers the whole subscription. Others without a region belong to another resource
+      (.[]
+        | (if .type == "azurerm_consumption_budget_subscription" then "Whole subscription" else "-" end) as $no_region
+        | "| `\(.type).\(.name)` | `\(.type)` | \(.values.location // $no_region) |")
     end
 ' 2>/dev/null | tr -d '\r'; then
   # The error from jq can quote the input, so it is not shown

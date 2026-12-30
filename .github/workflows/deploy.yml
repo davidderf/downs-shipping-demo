@@ -1,5 +1,7 @@
-# Puts the tested commit live on Azure: first the resources with Terraform, then the Operations
-# API and the Operations web. If any of these fails, both apps get their previous version back.
+# Puts the tested commit live on Azure: first the resources with Terraform, then the database's
+# tables and the API's access to it, then the Operations API and the Operations web. If any of these
+# fails, both apps get their previous version back. The tables are never rolled back, so every
+# migration must also work with the previous version of the apps.
 # Called by build-and-test after its checks pass on main. The one-time setup that this needs is
 # in infrastructure/README.md.
 #
@@ -18,8 +20,9 @@ defaults:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # Room for apply-plan.sh to reach its own limit (60 minutes), for the apps to be deployed, and for
-    # the previous versions to be put back. GitHub skips that last part when the job reaches this limit
+    # Room for apply-plan.sh to reach its own limit (60 minutes), for the database to be configured,
+    # for the apps to be deployed, and for the previous versions to be put back. GitHub skips that last
+    # part when the job reaches this limit
     timeout-minutes: 120
     # One deployment at a time. Only one more can wait, and GitHub keeps the last to arrive, which is
     # usually the newest merge. If an older one arrives last (e.g., a re-run), the newest isn't deployed
@@ -137,6 +140,22 @@ jobs:
           client-id: ${{ secrets.AZURE_DEPLOY_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Configure the database
+        if: steps.decide.outputs.needs_deploy == 'true'
+        # The program waits up to 10 minutes for the database to answer
+        timeout-minutes: 15
+        run: |
+          outputs=$(terraform -chdir=infrastructure output -json)
+          API_IDENTITY_CLIENT_ID=$(jq -er .api_identity_client_id.value <<<"$outputs")
+          echo "::add-mask::$API_IDENTITY_CLIENT_ID"
+          API_IDENTITY_NAME=$(jq -er .api_identity_name.value <<<"$outputs")
+          DATABASE_SERVER=$(jq -er .database_server.value <<<"$outputs")
+          DATABASE_NAME=$(jq -er .database_name.value <<<"$outputs")
+          export API_IDENTITY_CLIENT_ID API_IDENTITY_NAME DATABASE_SERVER DATABASE_NAME
+          # The Azure CLI keeps this token for the program. Asking for the first one after a long wait
+          # could fail, because GitHub's proof of identity from the sign-in lasts only a few minutes
+          az account get-access-token --scope https://database.windows.net/.default --output none
+          dotnet "$RUNNER_TEMP/deployment/database-config/Downs.Database.Config.dll"
       - name: Deploy the apps
         if: steps.decide.outputs.needs_deploy == 'true'
         run: |

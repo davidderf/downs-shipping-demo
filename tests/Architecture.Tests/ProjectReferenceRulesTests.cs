@@ -8,6 +8,8 @@ public sealed class ProjectReferenceRulesTests : IDisposable
     private const string PortalHelper = "src/apps/operations-portal/helper/Portal.Helper.csproj";
     private const string TrackingProcessor = "src/apps/tracking-processor/Tracking.csproj";
     private const string SharedLibrary = "src/lib/shared/Shared.csproj";
+    private const string UsersModule = "src/lib/modules/Users/Users.csproj";
+    private const string DatabaseConfig = "src/database-config/Database.Config.csproj";
 
     private readonly string _exampleRoot = Directory.CreateTempSubdirectory("downs-arch-").FullName;
 
@@ -51,6 +53,51 @@ public sealed class ProjectReferenceRulesTests : IDisposable
     {
         AddProject(PortalApi, @"..\helper\Portal.Helper.csproj");
         AddProject(PortalHelper);
+
+        Assert.Empty(ProjectReferenceRules.FindViolations(_exampleRoot));
+    }
+
+    [Fact]
+    public void AppReferencingTheDatabaseConfig_IsAViolation()
+    {
+        AddProject(PortalApi, @"..\..\..\database-config\Database.Config.csproj");
+        AddProject(DatabaseConfig);
+
+        var violation = Assert.Single(ProjectReferenceRules.FindViolations(_exampleRoot));
+
+        Assert.Contains(PortalApi, violation);
+        Assert.Contains(DatabaseConfig, violation);
+    }
+
+    [Fact]
+    public void LibraryReferencingTheDatabaseConfig_IsAViolation()
+    {
+        AddProject(SharedLibrary, @"..\..\database-config\Database.Config.csproj");
+        AddProject(DatabaseConfig);
+
+        var violation = Assert.Single(ProjectReferenceRules.FindViolations(_exampleRoot));
+
+        Assert.Contains(SharedLibrary, violation);
+        Assert.Contains(DatabaseConfig, violation);
+    }
+
+    [Fact]
+    public void DatabaseConfigReferencingAnApp_IsAViolation()
+    {
+        AddProject(DatabaseConfig, @"..\apps\operations-portal\api\Portal.Api.csproj");
+        AddProject(PortalApi);
+
+        var violation = Assert.Single(ProjectReferenceRules.FindViolations(_exampleRoot));
+
+        Assert.Contains(DatabaseConfig, violation);
+        Assert.Contains(PortalApi, violation);
+    }
+
+    [Fact]
+    public void DatabaseConfigReferencingAModule_IsAllowed()
+    {
+        AddProject(DatabaseConfig, @"..\lib\modules\Users\Users.csproj");
+        AddProject(UsersModule);
 
         Assert.Empty(ProjectReferenceRules.FindViolations(_exampleRoot));
     }
