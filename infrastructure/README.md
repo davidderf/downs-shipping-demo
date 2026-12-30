@@ -811,13 +811,15 @@ Don't cancel a deploy job while it is running, even if it looks stuck. It stops 
 
 ### Revert the database and Key Vault
 
-Reverting the pull request that added them deletes the database with everything in it, and the Key Vault for good. The deploy identity may not do that, so do it yourself before you merge the revert:
+The revert also removes this section from the guide. **Keep this page open until you finish**, or use the copy of these steps in the description of [pull request #35](https://github.com/davidderf/downs-shipping-demo/pull/35).
 
-1. Check out the revert's branch.
-2. Do step 6.1 from there. The plan says `0 to add, 1 to change, 6 to destroy`.
+Reverting that pull request deletes the database with everything in it, and the Key Vault for good. The deploy identity may not do that, so do it yourself before you merge the revert:
+
+1. Create the revert on GitHub, but don't merge it yet. Check out its branch.
+2. Do step 1.3, then step 6.1 from that branch. The plan says `0 to add, 1 to change, 6 to destroy`. Ignore the numbers in that branch's copy of the guide, which are for a new site.
 3. Merge the revert.
 
-**Check:** the deployment of the revert succeeds.
+**Check:** the deployment of the revert succeeds, and the live site shows the greeting.
 
 ### Link the API to its identity again
 
