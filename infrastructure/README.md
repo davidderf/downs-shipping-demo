@@ -820,9 +820,26 @@ The revert also removes this section from the guide. **Keep this page open until
 
 Reverting that pull request deletes the database with everything in it, and the Key Vault for good. The deploy identity may not do that, so do it yourself before you merge the revert:
 
-1. Create the revert on GitHub, but don't merge it yet. Check out its branch.
-2. Do step 1.3, then step 6.1 from that branch. The plan says `0 to add, 1 to change, 6 to destroy`. Ignore the numbers in that branch's copy of the guide, which are for a new site.
-3. Merge the revert.
+1. Start the revert on a new branch. GitHub's **Revert** button can't do it, because later pull requests changed the same parts of two documents.
+
+   ```bash
+   git fetch origin
+   git switch -c chore/revert-database-and-key-vault origin/main
+   git revert --no-edit 104af77
+   ```
+
+   It stops at conflicts in this guide and in [project-context.md](../docs/references/project-context.md). In each conflict, keep the lower part, which is the text from before the database (**Accept Incoming Change** in VS Code). Then add back anything from the upper part that isn't about the database or the Key Vault. If any other file conflicts, stop: later code uses the database, so this revert is no longer enough.
+
+2. Finish the revert and push it. Open a pull request from the branch on GitHub, but don't merge it yet.
+
+   ```bash
+   git add infrastructure/README.md docs/references/project-context.md
+   git -c core.editor=true revert --continue
+   git push -u origin chore/revert-database-and-key-vault
+   ```
+
+3. Do step 1.3, then step 6.1 from that branch. The plan says `0 to add, 1 to change, 6 to destroy`. Ignore the numbers in that branch's copy of the guide, which are for a new site.
+4. Merge the revert.
 
 **Check:** the deployment of the revert succeeds, and the live site shows the greeting.
 
