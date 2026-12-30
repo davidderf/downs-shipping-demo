@@ -262,7 +262,7 @@ Someone active keeps the database awake, because of the renewals. An hour uses a
 | Integration tests | On SQL Server in Docker, with a clock the tests control: the whole sign-in flow, every row of the issue's examples that the server decides, wrong passwords sent together, ending and renewing a session together, a password change during a sign-in, an unmarked endpoint, an access token made for another portal, and logs that contain no private values |
 | Page tests        | Redirect, activity shared between tabs, idle and 8-hour sign-out with a fake clock, waking from sleep, sign-out in all tabs, the header, and a failed renewal                                                                                                                                                                                                 |
 | Terraform tests   | The API's new settings, with no secret in them                                                                                                                                                                                                                                                                                                                |
-| After the merge   | On the live site: creating an account, signing in and out, refreshing and opening a new tab in Chrome, Edge, Firefox and Safari. Safari can't be tested earlier, because it needs the live addresses                                                                                                                                                          |
+| After the merge   | On the live site: creating an account, signing in and out, refreshing and opening a new tab in Chrome, Edge and Firefox                                                                                                                                                                                                                                       |
 
 Security-critical code needs 100% coverage: sessions, lockout, API access and the accounts key.
 
@@ -275,6 +275,7 @@ Security-critical code needs 100% coverage: sessions, lockout, API access and th
 
 ## Known limits
 
+- **Safari isn't tested,** because the owner has no Apple device. It should work, because the cookie is only used while the browser is on the API's own address.
 - Anyone who knows a username can keep that account locked. The issue accepts this.
 - If the API is down, someone who opens or refreshes the page sees the browser's or Azure's own error, because the browser has left our page.
 - Another website could send someone to the sign-in page and so sign them out. It gains nothing else.
