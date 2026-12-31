@@ -1,4 +1,7 @@
+using Downs.Modules.Users.Extensions;
 using Downs.OperationsPortal.Api.CommitVersion;
+using Downs.OperationsPortal.Api.SignIn;
+using Downs.SignIn.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,8 +19,21 @@ if (
 // Browsers send the page's address without a trailing slash, and the two must match exactly
 var allowedOrigin = portalAddress.GetLeftPart(UriPartial.Authority);
 builder.Services.AddCors(options =>
-    options.AddDefaultPolicy(policy => policy.WithOrigins(allowedOrigin))
+    options.AddDefaultPolicy(policy =>
+        policy.WithOrigins(allowedOrigin).WithHeaders("Authorization").WithMethods("GET", "POST")
+    )
 );
+
+var connectionString = builder.Configuration.GetConnectionString("Downs");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "The ConnectionStrings:Downs setting must say how to connect to the database."
+    );
+}
+
+builder.Services.AddUsersModule(connectionString);
+builder.Services.AddSignIn(PortalSignIn.CreateSettings(builder.Configuration, portalAddress));
 
 builder.Services.AddSingleton<GetCommitVersionHandler>();
 
@@ -25,12 +41,14 @@ var app = builder.Build();
 
 app.UseCors();
 
+app.UseSignInFiles();
+app.UseSignIn();
+
 app.MapGet("/api/greeting", (ILogger<Program> logger) =>
-    {
-        logger.LogDebug("Getting greeting");
-        return new GreetingResponse("Hello from the DOWNS API");
-    })
-    .AllowAnonymous();
+{
+    logger.LogDebug("Getting greeting");
+    return new GreetingResponse("Hello from the DOWNS API");
+});
 
 app.MapCommitVersionEndpoints();
 

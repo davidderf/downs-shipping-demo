@@ -7,7 +7,29 @@
     <InternalsVisibleTo Include="Downs.OperationsPortal.Api.Tests" />
   </ItemGroup>
 
+  <!-- The sign-in page uses the page's own look, so colors and fonts are defined only once -->
+  <ItemGroup>
+    <LookFile Include="..\web\src\theme\*.css;..\web\src\brand\downs-logo.svg" />
+    <LookFile Include="..\web\src\theme\fonts\*" Folder="fonts\" />
+    <!-- The font license requires every published copy to include it -->
+    <LookFile Include="..\web\public\font-licenses\*" Folder="font-licenses\" />
+    <None
+      Include="@(LookFile)"
+      Link="look\%(Folder)%(Filename)%(Extension)"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\lib\modules\Users\Downs.Modules.Users.csproj" />
+    <ProjectReference Include="..\..\..\lib\sign-in\Downs.SignIn.csproj" />
+  </ItemGroup>
+
   <Target Name="ZipForDeployment" AfterTargets="Publish" Condition="'$(DeploymentZip)' != ''">
-    <ZipDirectory SourceDirectory="$(PublishDir)" DestinationFile="$(DeploymentZip)" Overwrite="true" />
+    <ZipDirectory
+      SourceDirectory="$(PublishDir)"
+      DestinationFile="$(DeploymentZip)"
+      Overwrite="true"
+    />
   </Target>
 </Project>

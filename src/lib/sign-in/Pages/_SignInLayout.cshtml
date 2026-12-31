@@ -1,0 +1,22 @@
+@inject Downs.SignIn.Models.SignInSettings Settings
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in - @Settings.PortalName</title>
+    <link rel="icon" href="@Settings.LogoPath" type="image/svg+xml">
+    @foreach (var path in Settings.StylesheetPaths)
+    {
+        <link rel="stylesheet" href="@path">
+    }
+    <link rel="stylesheet" href="/_content/Downs.SignIn/sign-in.css">
+</head>
+<body>
+    <main>
+        <img src="@Settings.LogoPath" alt="">
+        <h1>Sign in to @Settings.PortalName</h1>
+        @RenderBody()
+    </main>
+</body>
+</html>

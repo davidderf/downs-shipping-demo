@@ -1,0 +1,105 @@
+/* Layout only. Colors and fonts come from the portal's own theme. */
+:root {
+  /* Stops browsers from recoloring the page in dark mode */
+  color-scheme: only light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 1rem;
+  background: var(--color-mist);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+main {
+  max-width: 26rem;
+  margin: 2rem auto;
+  padding: 2rem;
+  border-top: 3px solid var(--color-turquoise);
+  background: var(--color-white);
+}
+
+img {
+  display: block;
+  height: 5rem;
+}
+
+h1 {
+  margin: 1.5rem 0;
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+[role='alert'] {
+  display: flex;
+  gap: 0.625rem;
+  margin: 0 0 1.5rem;
+  color: var(--color-error-red);
+}
+
+[role='alert'] svg {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+input {
+  width: 100%;
+  min-height: 2.75rem;
+  margin-bottom: 1.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-slate);
+  border-radius: 0.5rem;
+  background: var(--color-white);
+  color: inherit;
+  font: inherit;
+}
+
+button,
+.button {
+  display: inline-block;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.25rem;
+  /* Invisible until high contrast mode, which removes the background, colors it */
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: var(--color-downs-blue);
+  color: var(--color-white);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+:is(button, .button):hover {
+  background: var(--color-deep-blue);
+}
+
+/* An outline, because high contrast mode removes shadows */
+:is(input, button, .button):focus-visible {
+  outline: 3px solid var(--color-deep-blue);
+  outline-offset: 3px;
+}
+
+@media (max-width: 30rem) {
+  main {
+    margin: 0 auto;
+    padding: 1.25rem;
+  }
+}

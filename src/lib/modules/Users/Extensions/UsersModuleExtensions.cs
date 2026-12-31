@@ -44,6 +44,7 @@ public static class UsersModuleExtensions
                     .ReplaceDefaultEntities<Guid>()
             );
         services.AddScoped<AccountsHandler>();
+        services.AddScoped<DatabaseConnector>();
         services.AddScoped<PasswordCheckHandler>();
         services.AddScoped<SessionsHandler>();
         return services;

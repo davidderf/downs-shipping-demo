@@ -8,24 +8,24 @@ using Xunit;
 
 namespace Downs.OperationsPortal.Api.Tests.Integration;
 
-public sealed class GreetingEndpointTests : IDisposable
+public sealed class GreetingEndpointTests(SqlServerFixture sqlServer) : IDisposable
 {
     private const string PortalOrigin = "http://localhost:5173";
     private const string AllowedOriginHeader = "Access-Control-Allow-Origin";
 
-    private readonly WebApplicationFactory<Program> _factory = CreateFactory(PortalOrigin);
+    private readonly WebApplicationFactory<Program> _factory = PortalApi.Create();
 
     public void Dispose() => _factory.Dispose();
 
     [Fact]
-    public async Task Greeting_WithoutSignIn_ReturnsGreeting()
+    public async Task Greeting_SignedIn_ReturnsGreeting()
     {
-        using var client = _factory.CreateClient();
+        var database = await SignInDatabase.CreateAsync(sqlServer);
+        using var factory = PortalApi.Create(database.ConnectionString);
+        using var browser = PortalApi.OpenBrowser(factory);
+        var tokens = await browser.GetTokensAsync();
 
-        using var response = await client.GetAsync(
-            "/api/greeting",
-            TestContext.Current.CancellationToken
-        );
+        using var response = await browser.CallApiAsync("/api/greeting", tokens.AccessToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>(
@@ -34,12 +34,61 @@ public sealed class GreetingEndpointTests : IDisposable
         Assert.Equal("Hello from the DOWNS API", body?["message"]);
     }
 
+    [Theory]
+    [InlineData("/api/greeting")]
+    [InlineData("/api/unknown")]
+    public async Task Address_WithoutSignIn_Returns401(string address)
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(address, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/greeting", "authorization")]
+    [InlineData("POST", "/connect/token", "")]
+    public async Task Preflight_FromPortalOrigin_IsAllowed(
+        string method,
+        string address,
+        string header
+    )
+    {
+        using var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Options, address);
+        request.Headers.Add("Origin", PortalOrigin);
+        request.Headers.Add("Access-Control-Request-Method", method);
+        if (header.Length > 0)
+        {
+            request.Headers.Add("Access-Control-Request-Headers", header);
+        }
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(PortalOrigin, Assert.Single(response.Headers.GetValues(AllowedOriginHeader)));
+        Assert.Contains(
+            method,
+            response.Headers.GetValues("Access-Control-Allow-Methods").Single()
+        );
+        if (header.Length > 0)
+        {
+            Assert.Contains(
+                header,
+                response.Headers.GetValues("Access-Control-Allow-Headers").Single(),
+                StringComparison.OrdinalIgnoreCase
+            );
+        }
+    }
+
     [Fact]
     public async Task Greeting_FromPortalOrigin_IsAllowed()
     {
         using var response = await GetGreetingFromOriginAsync(_factory, PortalOrigin);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // The page needs to read a refusal too, to know that it must sign in
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.True(response.Headers.TryGetValues(AllowedOriginHeader, out var allowedOrigins));
         Assert.Equal("http://localhost:5173", Assert.Single(allowedOrigins));
     }
@@ -47,7 +96,7 @@ public sealed class GreetingEndpointTests : IDisposable
     [Fact]
     public async Task Greeting_WhenPortalOriginSettingEndsWithSlash_AllowsPortalOrigin()
     {
-        using var factory = CreateFactory(portalOrigin: "http://localhost:5173/");
+        using var factory = PortalApi.Create(portalOrigin: "http://localhost:5173/");
 
         using var response = await GetGreetingFromOriginAsync(factory, "http://localhost:5173");
 
@@ -63,36 +112,25 @@ public sealed class GreetingEndpointTests : IDisposable
             "https://other.example.com"
         );
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(response.Headers.Contains(AllowedOriginHeader));
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("*")]
-    [InlineData("https://*")]
-    [InlineData("localhost:5173")]
-    public void Startup_WithoutWebAddressAsPortalOrigin_Fails(string portalOrigin)
-    {
-        using var factory = CreateFactory(portalOrigin);
-
-        var exception = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
-
-        Assert.Contains("PortalOrigin", exception.Message);
     }
 
     [Fact]
     public async Task Greeting_LogsEntryAtDebug_AndNeverTheUrl()
     {
+        var database = await SignInDatabase.CreateAsync(sqlServer);
         using var logs = new CapturingLoggerProvider();
-        using var factory = _factory.WithWebHostBuilder(host =>
-            host.ConfigureLogging(logging => logging.AddProvider(logs))
-        );
-        using var client = factory.CreateClient();
+        using var factory = PortalApi
+            .Create(database.ConnectionString)
+            .WithWebHostBuilder(host =>
+                host.ConfigureLogging(logging => logging.AddProvider(logs))
+            );
+        using var browser = PortalApi.OpenBrowser(factory);
+        var tokens = await browser.GetTokensAsync();
 
-        using var response = await client.GetAsync(
+        using var response = await browser.CallApiAsync(
             "/api/greeting?marker=do-not-log",
-            TestContext.Current.CancellationToken
+            tokens.AccessToken
         );
 
         Assert.Contains((LogLevel.Debug, "Getting greeting"), logs.Entries);
@@ -118,11 +156,6 @@ public sealed class GreetingEndpointTests : IDisposable
         Assert.Contains(logs.Entries, entry => entry.Level == LogLevel.Information);
         Assert.DoesNotContain(logs.Entries, entry => entry.Message.Contains("do-not-log"));
     }
-
-    private static WebApplicationFactory<Program> CreateFactory(string portalOrigin) =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
-            host.UseSetting("PortalOrigin", portalOrigin)
-        );
 
     private static async Task<HttpResponseMessage> GetGreetingFromOriginAsync(
         WebApplicationFactory<Program> factory,

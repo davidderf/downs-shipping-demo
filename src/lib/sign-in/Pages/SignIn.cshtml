@@ -1,0 +1,18 @@
+@page "/sign-in"
+@model SignInModel
+@{
+    Layout = "_SignInLayout";
+    var problemId = Model.Problem is null ? null : "problem";
+}
+@if (Model.Problem is not null)
+{
+    @await Html.PartialAsync("_Problem", Model.Problem)
+}
+<form method="post">
+    @Html.AntiForgeryToken()
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="@problemId" required autofocus>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button>Sign in</button>
+</form>

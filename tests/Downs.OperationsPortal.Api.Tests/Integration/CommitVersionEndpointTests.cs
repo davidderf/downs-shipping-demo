@@ -12,10 +12,7 @@ namespace Downs.OperationsPortal.Api.Tests.Integration;
 
 public sealed class CommitVersionEndpointTests : IDisposable
 {
-    private readonly WebApplicationFactory<Program> _factory =
-        new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
-            host.UseSetting("PortalOrigin", "http://localhost:5173")
-        );
+    private readonly WebApplicationFactory<Program> _factory = PortalApi.Create();
 
     public void Dispose() => _factory.Dispose();
 
