@@ -13,6 +13,10 @@ internal static class PortalApi
 {
     private const string NoDatabase = "Server=not-used.example.com;Database=Downs";
 
+    public static readonly string AccountsKey = Convert.ToBase64String(
+        RandomNumberGenerator.GetBytes(32)
+    );
+
     private static readonly string SigningKey = CreateKey();
     private static readonly string EncryptionKey = CreateKey();
 
@@ -25,6 +29,7 @@ internal static class PortalApi
                 .UseSetting("ConnectionStrings:Downs", connectionString ?? NoDatabase)
                 .UseSetting("SignIn:SigningKey", SigningKey)
                 .UseSetting("SignIn:EncryptionKey", EncryptionKey)
+                .UseSetting("Accounts:ApiKey", AccountsKey)
         );
 
     public static SignInFlow OpenBrowser(WebApplicationFactory<Program> factory) =>

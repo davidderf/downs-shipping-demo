@@ -1,4 +1,5 @@
 using Downs.Modules.Users.Extensions;
+using Downs.OperationsPortal.Api.Accounts;
 using Downs.OperationsPortal.Api.CommitVersion;
 using Downs.OperationsPortal.Api.SignIn;
 using Downs.SignIn.Extensions;
@@ -34,12 +35,19 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddUsersModule(connectionString);
 builder.Services.AddSignIn(PortalSignIn.CreateSettings(builder.Configuration, portalAddress));
+builder.Services.AddAccounts();
+
+// Without this, unreadable JSON shows error details in Development
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 
 builder.Services.AddSingleton<GetCommitVersionHandler>();
 
 var app = builder.Build();
 
 app.UseCors();
+
+// Before the key is checked, so that guesses count too
+app.UseRateLimiter();
 
 app.UseSignInFiles();
 app.UseSignIn();
@@ -50,6 +58,7 @@ app.MapGet("/api/greeting", (ILogger<Program> logger) =>
     return new GreetingResponse("Hello from the DOWNS API");
 });
 
+app.MapAccountsEndpoints();
 app.MapCommitVersionEndpoints();
 
 app.Run();
