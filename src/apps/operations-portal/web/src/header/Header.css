@@ -29,6 +29,15 @@
   font-size: 1.375rem;
 }
 
+.portal-header-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  /* Moves it to the right, also when it wraps below the portal's name */
+  margin-left: auto;
+}
+
 @media (max-width: 30rem) {
   .portal-header {
     --logo-height: 3rem;

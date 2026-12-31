@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import downsLogoSvg from '../brand/downs-logo.svg?raw'
 import { Header } from './Header'
 
@@ -64,5 +65,31 @@ describe('Header', () => {
         name: 'Operations Portal',
       }),
     ).toBeVisible()
+  })
+
+  it('shows who is signed in, and signs out with the keyboard', async () => {
+    const signOut = vi.fn()
+    render(
+      <Header
+        person={{ firstName: 'Zo�', lastName: "O'Example" }}
+        onSignOut={signOut}
+      />,
+    )
+
+    expect(
+      within(screen.getByRole('banner')).getByText("Zo� O'Example"),
+    ).toBeVisible()
+    await userEvent.tab()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+
+    expect(signOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no Sign out button when nobody is signed in', () => {
+    render(<Header />)
+
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })

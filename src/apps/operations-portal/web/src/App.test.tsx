@@ -1,8 +1,31 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import type { SignedIn, SignInSettings } from './signIn/signInClient'
 import './theme/theme.css'
+
+const signedIn: SignedIn = {
+  person: { firstName: 'Pat', lastName: 'Example' },
+  getAccessToken: vi.fn<() => Promise<string>>(),
+  signOut: vi.fn<() => void>(),
+}
+const givenSettings = vi.fn<(settings: SignInSettings) => void>()
+
+// Signing in has its own tests. Here, someone always is
+vi.mock('./signIn/SignInGate', () => ({
+  SignInGate: ({
+    settings,
+    children,
+  }: {
+    settings: SignInSettings
+    children: (signedIn: SignedIn) => ReactNode
+  }) => {
+    givenSettings(settings)
+    return children(signedIn)
+  },
+}))
 
 const friendlyMessage =
   "We're having trouble loading this page. Please try again in a few minutes."
@@ -17,6 +40,10 @@ const findTryAgainButton = () =>
 
 beforeEach(() => {
   fakeFetch.mockReset()
+  vi.mocked(signedIn.getAccessToken)
+    .mockReset()
+    .mockResolvedValue('access-token')
+  vi.mocked(signedIn.signOut).mockReset()
   vi.stubGlobal('fetch', fakeFetch)
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
@@ -113,7 +140,9 @@ describe('App', () => {
 
     expect(await screen.findByText('Greeting from the response')).toBeVisible()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows only the heading and Loading… before the first answer', () => {
@@ -123,7 +152,9 @@ describe('App', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent(/^Loading…$/)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument()
   })
 
   it('removes Loading… when the greeting arrives', async () => {
@@ -163,7 +194,9 @@ describe('App', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent(/^Loading…$/)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument()
     expect(fakeFetch).toHaveBeenCalledTimes(2)
 
     failRetry(new TypeError('Failed to fetch'))
@@ -171,5 +204,55 @@ describe('App', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(friendlyMessage)
     expect(await findTryAgainButton()).toBeEnabled()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('signs in to the API as the Operations Portal', () => {
+    fakeFetch.mockReturnValueOnce(new Promise(() => {}))
+
+    render(<App />)
+
+    expect(givenSettings).toHaveBeenLastCalledWith({
+      apiBaseUrl: 'http://localhost:5080',
+      clientId: 'operations-portal',
+    })
+  })
+
+  it('shows who is signed in, and lets them sign out', async () => {
+    fakeFetch.mockResolvedValueOnce(greetingResponse())
+    render(<App />)
+    await screen.findByText('Greeting from the response')
+
+    expect(screen.getByText('Pat Example')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+
+    expect(signedIn.signOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the access token with the request', async () => {
+    fakeFetch.mockResolvedValueOnce(greetingResponse())
+
+    render(<App />)
+    await screen.findByText('Greeting from the response')
+
+    const headers = new Headers(fakeFetch.mock.calls[0][1]?.headers)
+    expect(headers.get('Authorization')).toBe('Bearer access-token')
+  })
+
+  it('shows the friendly message when there is no access token', async () => {
+    vi.mocked(signedIn.getAccessToken).mockRejectedValueOnce(new Error('Late'))
+
+    render(<App />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(friendlyMessage)
+    expect(fakeFetch).not.toHaveBeenCalled()
+  })
+
+  it('shows the friendly message when the page settings did not load', () => {
+    delete window.downsConfig
+
+    render(<App />)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(friendlyMessage)
+    expect(screen.getByRole('banner')).toBeVisible()
   })
 })

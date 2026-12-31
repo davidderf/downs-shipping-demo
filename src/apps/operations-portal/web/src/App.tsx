@@ -2,8 +2,35 @@ import { useEffect, useState } from 'react'
 import './App.css'
 import { fetchGreeting } from './greetingApi'
 import { Header } from './header/Header'
+import type { SignedIn } from './signIn/signInClient'
+import { SignInGate } from './signIn/SignInGate'
+import { TroubleMessage } from './trouble/TroubleMessage'
 
 export function App() {
+  if (!window.downsConfig) {
+    return (
+      <>
+        <Header />
+        <main>
+          <TroubleMessage onTryAgain={() => window.location.reload()} />
+        </main>
+      </>
+    )
+  }
+
+  return (
+    <SignInGate
+      settings={{
+        apiBaseUrl: window.downsConfig.apiBaseUrl,
+        clientId: 'operations-portal',
+      }}
+    >
+      {(signedIn) => <HomePage {...signedIn} />}
+    </SignInGate>
+  )
+}
+
+function HomePage({ person, getAccessToken, signOut }: SignedIn) {
   const [greeting, setGreeting] = useState<string>()
   const [hasFailed, setHasFailed] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
@@ -11,7 +38,7 @@ export function App() {
   async function loadGreeting() {
     setIsLoading(true)
     try {
-      setGreeting(await fetchGreeting())
+      setGreeting(await fetchGreeting(await getAccessToken()))
       setHasFailed(false)
     } catch (error) {
       console.warn('Could not load the greeting', {
@@ -28,29 +55,12 @@ export function App() {
 
   return (
     <>
-      <Header />
+      <Header person={person} onSignOut={signOut} />
       <main>
         {isLoading ? (
           <p role="status">Loading…</p>
         ) : hasFailed ? (
-          <>
-            <p role="alert">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  fillRule="evenodd"
-                  d="M12 2 1 21h22L12 2Zm-1.2 7h2.4v6h-2.4V9Zm0 7.6h2.4V19h-2.4v-2.4Z"
-                />
-              </svg>
-              <span>
-                We&apos;re having trouble loading this page. Please try again in
-                a few minutes.
-              </span>
-            </p>
-            <button type="button" onClick={loadGreeting}>
-              Try again
-            </button>
-          </>
+          <TroubleMessage onTryAgain={loadGreeting} />
         ) : (
           <p>{greeting}</p>
         )}
