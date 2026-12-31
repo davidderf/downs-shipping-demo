@@ -45,6 +45,7 @@ public static class UsersModuleExtensions
             );
         services.AddScoped<AccountsHandler>();
         services.AddScoped<PasswordCheckHandler>();
+        services.AddScoped<SessionsHandler>();
         return services;
     }
 }
