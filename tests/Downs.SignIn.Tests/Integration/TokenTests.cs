@@ -145,8 +145,17 @@ public sealed class TokenTests(SqlServerFixture sqlServer)
         var tokens = await secondBrowser.GetTokensAsync();
         using var userInfo = await browser.CallApiAsync("/connect/userinfo", tokens.AccessToken);
         using var refused = await browser.CallApiAsync("/connect/userinfo", tokens.IdToken);
+        using var renewal = await browser.SendRefreshTokenAsync(tokens.RefreshToken);
+        var renewed = await SignInFlow.ReadTokensAsync(renewal);
+        var sessionCookie = browser.SessionCookie!;
         host.BreakDatabase();
         await browser.BrowseAsync(browser.CreateAuthorizeAddress());
+        await browser.BrowseAsync(SignInFlow.CreateSignOutAddress(tokens.IdToken));
+        host.RepairDatabase();
+        await browser.BrowseAsync(SignInFlow.CreateSignOutAddress(tokens.IdToken));
+        await browser.BrowseAsync(SignInFlow.CreateSignOutAddress("altered.id.token"));
+        using var refusedRenewal = await browser.SendRefreshTokenAsync(renewed.RefreshToken);
+        Assert.Equal(HttpStatusCode.BadRequest, refusedRenewal.StatusCode);
 
         Assert.Contains(host.Logs.Entries, entry => entry.Level == LogLevel.Debug);
         string[] privateValues =
@@ -162,11 +171,14 @@ public sealed class TokenTests(SqlServerFixture sqlServer)
             "code_challenge",
             "code=",
             "?",
-            browser.SessionCookie!,
+            sessionCookie,
             secondBrowser.SessionCookie!,
             new Uri(portalPage.Address).Query[6..40],
             tokens.AccessToken[..40],
             tokens.IdToken.Split('.')[1][..40],
+            tokens.RefreshToken[..40],
+            renewed.RefreshToken[..40],
+            "altered.id.token",
         ];
         foreach (var value in privateValues)
         {
@@ -180,7 +192,7 @@ public sealed class TokenTests(SqlServerFixture sqlServer)
         return response.StatusCode;
     }
 
-    private static JsonElement ReadClaims(string token)
+    internal static JsonElement ReadClaims(string token)
     {
         var payload = token.Split('.')[1].Replace('-', '+').Replace('_', '/');
         payload = payload.PadRight((payload.Length + 3) / 4 * 4, '=');

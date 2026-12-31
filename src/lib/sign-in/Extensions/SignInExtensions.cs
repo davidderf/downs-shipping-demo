@@ -12,6 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenIddict.Server.AspNetCore;
 using OpenIddict.Validation.AspNetCore;
+using static OpenIddict.Server.OpenIddictServerEvents;
 using RsaSecurityKey = Microsoft.IdentityModel.Tokens.RsaSecurityKey;
 
 namespace Downs.SignIn.Extensions;
@@ -30,7 +31,8 @@ public static class SignInExtensions
         services.AddSingleton(settings);
         services.AddScoped<SignInHandler>();
         services.AddScoped<AuthorizeHandler>();
-        services.AddSingleton<TokenHandler>();
+        services.AddScoped<TokenHandler>();
+        services.AddScoped<SignOutHandler>();
         services.AddSingleton<UserInfoHandler>();
         services.AddRazorPages().AddApplicationPart(typeof(SignInExtensions).Assembly);
         services.AddOpenIddictServer(settings);
@@ -61,9 +63,14 @@ public static class SignInExtensions
             authorize => authorize.UseMiddleware<SignInRedirectMiddleware>()
         );
         app.UseWhen(
+            context => context.Request.Path.StartsWithSegments(SignInPaths.SignOut),
+            signOut => signOut.UseMiddleware<SignOutCookieMiddleware>()
+        );
+        app.UseWhen(
             context =>
                 context.Request.Path.StartsWithSegments(SignInPaths.Authorize)
-                || context.Request.Path.StartsWithSegments(SignInPaths.Token),
+                || context.Request.Path.StartsWithSegments(SignInPaths.Token)
+                || context.Request.Path.StartsWithSegments(SignInPaths.SignOut),
             oauth => oauth.UseMiddleware<SignInDatabaseMiddleware>()
         );
         app.UseAuthentication();
@@ -84,15 +91,23 @@ public static class SignInExtensions
                 server
                     .SetAuthorizationEndpointUris(SignInPaths.Authorize)
                     .SetTokenEndpointUris(SignInPaths.Token)
+                    .SetEndSessionEndpointUris(SignInPaths.SignOut)
                     .AllowAuthorizationCodeFlow()
+                    .AllowRefreshTokenFlow()
                     .RequireProofKeyForCodeExchange()
                     .SetAccessTokenLifetime(TimeSpan.FromMinutes(5))
+                    .SetRefreshTokenLifetime(TimeSpan.FromMinutes(30))
                     .AddSigningKey(new RsaSecurityKey(settings.SigningKey))
                     .AddEncryptionKey(new RsaSecurityKey(settings.EncryptionKey));
                 server
                     .UseAspNetCore()
                     .EnableAuthorizationEndpointPassthrough()
-                    .EnableTokenEndpointPassthrough();
+                    .EnableTokenEndpointPassthrough()
+                    .EnableEndSessionEndpointPassthrough();
+                // First, because OpenIddict's own handlers would write an error page
+                server.AddEventHandler<ApplyEndSessionResponseContext>(handler =>
+                    handler.UseSingletonHandler<RefusedSignOutHandler>().SetOrder(int.MinValue)
+                );
             })
             .AddValidation(validation =>
             {

@@ -22,6 +22,11 @@ internal static class SignInEndpoints
                 handler.HandleAsync(context)
             )
             .AllowAnonymous();
+        endpoints
+            .MapGet(SignInPaths.SignOut, (HttpContext context, SignOutHandler handler) =>
+                handler.HandleAsync(context)
+            )
+            .AllowAnonymous();
         // Needs an access token, like every endpoint without a rule of its own
         endpoints.MapGet(SignInPaths.UserInfo, (ClaimsPrincipal user, UserInfoHandler handler) =>
             handler.Handle(user)

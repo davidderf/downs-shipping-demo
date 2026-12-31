@@ -34,7 +34,7 @@ internal sealed class SignInTroubleMiddleware(
             // Without the exception itself, because a database error can quote a stored value
             logger.LogError(
                 "Could not answer the sign-in address {Route}: {ExceptionTypes} at {SourceLine}",
-                IsAuthorize(context) ? SignInPaths.Authorize : "/connect",
+                FindRoute(context),
                 LogSafeErrorDetails.ListTypes(exception),
                 LogSafeErrorDetails.FindSourceLine(exception)
             );
@@ -49,21 +49,27 @@ internal sealed class SignInTroubleMiddleware(
 
     private static async Task AnswerAsync(HttpContext context)
     {
-        if (IsAuthorize(context))
+        var address = context.Request.GetEncodedPathAndQuery();
+        switch (FindRoute(context))
         {
-            context.Response.Redirect(
-                SignInPaths.ToTrouble(context.Request.GetEncodedPathAndQuery())
-            );
-            return;
+            case SignInPaths.Authorize:
+                context.Response.Redirect(SignInPaths.ToTrouble(address));
+                break;
+            case SignInPaths.SignOut:
+                context.Response.Redirect(SignInPaths.ToSignOutTrouble(address));
+                break;
+            default:
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                await context.Response.WriteAsJsonAsync(
+                    new { error = "temporarily_unavailable" },
+                    context.RequestAborted
+                );
+                break;
         }
-
-        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-        await context.Response.WriteAsJsonAsync(
-            new { error = "temporarily_unavailable" },
-            context.RequestAborted
-        );
     }
 
-    private static bool IsAuthorize(HttpContext context) =>
-        context.Request.Path.StartsWithSegments(SignInPaths.Authorize);
+    private static string FindRoute(HttpContext context) =>
+        context.Request.Path.StartsWithSegments(SignInPaths.Authorize) ? SignInPaths.Authorize
+        : context.Request.Path.StartsWithSegments(SignInPaths.SignOut) ? SignInPaths.SignOut
+        : "/connect";
 }

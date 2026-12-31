@@ -9,4 +9,7 @@ internal static class Messages
 
     public const string Trouble =
         "We're having trouble signing you in. Please try again in a few minutes.";
+
+    public const string SignOutTrouble =
+        "We couldn't finish signing you out. Please try again in a few minutes.";
 }

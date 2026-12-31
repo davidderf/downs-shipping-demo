@@ -1,6 +1,4 @@
-using System.Security.Claims;
 using Downs.Modules.Users.Handlers;
-using Downs.Modules.Users.Models;
 using Downs.SignIn.Models;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Http;
@@ -8,7 +6,6 @@ using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.Extensions.Logging;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
-using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Downs.SignIn.Handlers;
 
@@ -42,30 +39,10 @@ internal sealed class AuthorizeHandler(
 
         var request = context.GetOpenIddictServerRequest()
             ?? throw new InvalidOperationException("OpenIddict did not handle this request.");
-        var identity = CreateIdentity(session);
-        identity.SetScopes(request.GetScopes());
-        identity.SetResources(settings.ApiAudience);
         logger.LogDebug("Giving the page a code for session {SessionId}", session.SessionId);
         return Results.SignIn(
-            new ClaimsPrincipal(identity),
+            SessionIdentity.Create(session, settings.ApiAudience, request.GetScopes()),
             authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme
         );
-    }
-
-    private static ClaimsIdentity CreateIdentity(ActiveSession session)
-    {
-        var identity = new ClaimsIdentity(nameof(SignIn), Claims.Name, Claims.Role);
-        identity.SetClaim(Claims.Subject, session.UserId.ToString());
-        identity.SetClaim(SessionCookie.SessionIdClaim, session.SessionId.ToString());
-        identity.SetClaim(Claims.AuthenticationTime, session.PasswordEnteredAt.ToUnixTimeSeconds());
-        identity.SetClaim(Claims.GivenName, session.FirstName);
-        identity.SetClaim(Claims.FamilyName, session.LastName);
-        // The ID token goes into the sign-out address, so it must never hold a name
-        identity.SetDestinations(claim =>
-            claim.Type is Claims.GivenName or Claims.FamilyName
-                ? [Destinations.AccessToken]
-                : [Destinations.AccessToken, Destinations.IdentityToken]
-        );
-        return identity;
     }
 }

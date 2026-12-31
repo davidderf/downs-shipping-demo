@@ -42,10 +42,18 @@ public sealed partial class SignInFlow(HttpMessageHandler api, string apiAddress
             .Replace('/', '_');
         returnPage ??= PortalAddress.AbsoluteUri;
         var address =
-            $"/connect/authorize?client_id={clientId}&response_type=code&scope=openid"
+            $"/connect/authorize?client_id={clientId}&response_type=code&scope=openid%20offline_access"
             + $"&redirect_uri={Uri.EscapeDataString(returnPage)}&state=test-state"
             + $"&nonce=test-nonce&code_challenge={challenge}&code_challenge_method=S256";
         return prompt is null ? address : $"{address}&prompt={prompt}";
+    }
+
+    public static string CreateSignOutAddress(string? idToken, string? returnPage = null)
+    {
+        returnPage ??= PortalAddress.AbsoluteUri;
+        var address =
+            $"/connect/logout?post_logout_redirect_uri={Uri.EscapeDataString(returnPage)}";
+        return idToken is null ? address : $"{address}&id_token_hint={idToken}";
     }
 
     public Task<HttpResponseMessage> OpenAsync(string address) =>
@@ -151,13 +159,32 @@ public sealed partial class SignInFlow(HttpMessageHandler api, string apiAddress
     {
         var portalPage = await SignInAsync();
         using var response = await SendCodeAsync(portalPage.Address);
+        return await ReadTokensAsync(response);
+    }
+
+    /// <summary>Exchanges a refresh token for new tokens.</summary>
+    public Task<HttpResponseMessage> SendRefreshTokenAsync(string refreshToken) =>
+        SendAsync(
+            new(HttpMethod.Post, "/connect/token")
+            {
+                Content = new FormUrlEncodedContent([
+                    new("grant_type", "refresh_token"),
+                    new("client_id", ClientId),
+                    new("refresh_token", refreshToken),
+                ]),
+            }
+        );
+
+    public static async Task<SignInTokens> ReadTokensAsync(HttpResponseMessage response)
+    {
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(
             TestContext.Current.CancellationToken
         );
         return new(
             body.GetProperty("access_token").GetString()!,
-            body.GetProperty("id_token").GetString()!
+            body.GetProperty("id_token").GetString()!,
+            body.GetProperty("refresh_token").GetString()!
         );
     }
 
@@ -190,4 +217,4 @@ public sealed record BrowserPage(string Address, HttpResponseMessage Response, s
         );
 }
 
-public sealed record SignInTokens(string AccessToken, string IdToken);
+public sealed record SignInTokens(string AccessToken, string IdToken, string RefreshToken);

@@ -31,11 +31,14 @@ public sealed class SignInDatabase
                     ClientId = SignInFlow.ClientId,
                     ClientType = ClientTypes.Public,
                     RedirectUris = { SignInFlow.PortalAddress },
+                    PostLogoutRedirectUris = { SignInFlow.PortalAddress },
                     Permissions =
                     {
                         Permissions.Endpoints.Authorization,
                         Permissions.Endpoints.Token,
+                        Permissions.Endpoints.EndSession,
                         Permissions.GrantTypes.AuthorizationCode,
+                        Permissions.GrantTypes.RefreshToken,
                         Permissions.ResponseTypes.Code,
                     },
                     Requirements = { Requirements.Features.ProofKeyForCodeExchange },
