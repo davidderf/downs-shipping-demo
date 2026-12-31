@@ -180,6 +180,8 @@ public static class SignInExtensions
     {
         logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
         logging.AddFilter("OpenIddict", LogLevel.Warning);
+        // Warns on every sign-in page that it replaced our cache header, although both say no-store
+        logging.AddFilter("Microsoft.AspNetCore.Antiforgery", LogLevel.Error);
         // These log exceptions that our own code also logs, without their messages
         logging.AddFilter("OpenIddict.Server.OpenIddictServerDispatcher", LogLevel.None);
         logging.AddFilter("OpenIddict.Validation.OpenIddictValidationDispatcher", LogLevel.None);

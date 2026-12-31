@@ -1,3 +1,4 @@
+# The README has the one-time setup. LOCAL_SQL_PASSWORD comes from the git-ignored .env file.
 services:
   web:
     build: src/apps/operations-portal/web
@@ -15,4 +16,51 @@ services:
     ports:
       - '5080:8080'
     environment:
+      # Makes the API read the local keys, and allows cookies without HTTPS
+      ASPNETCORE_ENVIRONMENT: Development
       PortalOrigin: http://localhost:5173
+      ConnectionStrings__Downs: &connection-string Server=database;Database=Downs;User ID=sa;Password=${LOCAL_SQL_PASSWORD};TrustServerCertificate=True
+    volumes:
+      - type: bind
+        # The default is for Windows. The README has the setting for macOS and Linux
+        source: ${USER_SECRETS_FOLDER:-${APPDATA}/Microsoft/UserSecrets}/downs-operations-portal-api
+        target: /home/app/.microsoft/usersecrets/downs-operations-portal-api
+        read_only: true
+        bind:
+          # Without the keys, stops with an error that names the missing folder
+          create_host_path: false
+    depends_on:
+      database-config:
+        condition: service_completed_successfully
+
+  database-config:
+    build:
+      context: .
+      dockerfile: src/database-config/Dockerfile
+    environment:
+      PORTAL_ORIGIN: http://localhost:5173
+      LOCAL_CONNECTION_STRING: *connection-string
+    depends_on:
+      database:
+        condition: service_healthy
+
+  database:
+    # The same image as the tests, in tests/Downs.Testing/SqlServerFixture.cs
+    image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04
+    # Only this computer can connect. Not the usual port, which another SQL Server may use
+    ports:
+      - '127.0.0.1:14333:1433'
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${LOCAL_SQL_PASSWORD}
+    volumes:
+      - database:/var/opt/mssql
+    healthcheck:
+      test: SQLCMDPASSWORD="$$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -U sa -Q 'SELECT 1'
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  database:

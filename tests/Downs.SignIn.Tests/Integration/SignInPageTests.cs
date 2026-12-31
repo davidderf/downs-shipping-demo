@@ -15,6 +15,17 @@ public sealed partial class SignInPageTests(SqlServerFixture sqlServer)
         "We're having trouble signing you in. Please try again in a few minutes.";
 
     [Fact]
+    public async Task SignInPage_Opened_LogsNoWarning()
+    {
+        await using var host = await SignInHost.StartAsync(sqlServer);
+        using var browser = host.OpenBrowser();
+
+        await browser.BrowseAsync(browser.CreateAuthorizeAddress());
+
+        Assert.DoesNotContain(host.Logs.Entries, entry => entry.Level >= LogLevel.Warning);
+    }
+
+    [Fact]
     public async Task SignIn_CorrectPassword_GivesTokens()
     {
         await using var host = await SignInHost.StartAsync(sqlServer);
