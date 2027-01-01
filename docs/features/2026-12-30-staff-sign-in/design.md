@@ -150,7 +150,8 @@ OpenIddict replaces the refresh token at each renewal. The old one still works f
 
 1. The page clears its content and tokens, and tells the other tabs to sign out.
 2. It goes to the API's standard sign-out address with its ID token, which says which session to end. This works even if the cookie is already gone.
-3. The API ends the session, removes the cookie and returns to the page, which goes to the sign-in page.
+3. The API removes the cookie in an immediate answer that sends the browser back to the same address. Closing the tab while the database wakes therefore can't leave this browser signed in.
+4. The API ends the session and returns to the page, which goes to the sign-in page.
 
 The other tabs clear their content and tokens too, and go to the sign-in page, naming the session that was signed out. They can't be signed back in by a cookie that is about to be removed.
 

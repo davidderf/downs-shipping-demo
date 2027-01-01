@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using Downs.Testing;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -116,6 +117,29 @@ public sealed class SignOutTests(SqlServerFixture sqlServer)
         var portalPage = await browser.BrowseAsync(address);
         Assert.Equal(SignInFlow.PortalAddress.AbsoluteUri, portalPage.Address);
         await AssertHasEndedAsync(browser, tokens);
+    }
+
+    [Fact]
+    public async Task SignOut_TabClosedWhileTheDatabaseWakes_StillSignsThisBrowserOut()
+    {
+        await using var host = await SignInHost.StartAsync(sqlServer);
+        using var browser = host.OpenBrowser();
+        var tokens = await browser.GetTokensAsync();
+        using var silentServer = new TcpListener(IPAddress.Loopback, 0);
+        silentServer.Start();
+        host.FreezeDatabase((IPEndPoint)silentServer.LocalEndpoint);
+        var address = SignInFlow.CreateSignOutAddress(tokens.IdToken);
+
+        // Only the first answer, because the tab closes before it follows the redirect
+        using var response = await browser
+            .OpenAsync(address)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(address, response.Headers.Location?.OriginalString);
+        Assert.Null(browser.SessionCookie);
+        host.RepairDatabase();
+        var nextPage = await browser.BrowseAsync(browser.CreateAuthorizeAddress());
+        Assert.StartsWith("/sign-in?", nextPage.Address);
     }
 
     [Theory]
