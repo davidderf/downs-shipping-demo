@@ -2,6 +2,7 @@ using Downs.Modules.Users.Database;
 using Downs.Modules.Users.Database.Models;
 using Downs.Modules.Users.Models;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Downs.Modules.Users.Handlers;
@@ -42,10 +43,7 @@ public sealed class PasswordCheckHandler(
             }
 
             var isCorrect = await userManager.CheckPasswordAsync(user, password ?? "");
-            var result = isCorrect
-                ? await userManager.ResetAccessFailedCountAsync(user)
-                : await userManager.AccessFailedAsync(user);
-            if (result.Succeeded)
+            if (await TrySaveResultAsync(user, isCorrect))
             {
                 return isCorrect ? Accept(user) : await RefuseAsync(user);
             }
@@ -57,6 +55,26 @@ public sealed class PasswordCheckHandler(
 
         throw new InvalidOperationException(
             $"The result of a password check could not be saved in {MaxSaveAttempts} attempts."
+        );
+    }
+
+    /// <returns>False when another request changed the account after it was read.</returns>
+    private async Task<bool> TrySaveResultAsync(User user, bool isCorrect)
+    {
+        if (!isCorrect)
+        {
+            return (await userManager.AccessFailedAsync(user)).Succeeded;
+        }
+
+        if (user.AccessFailedCount > 0)
+        {
+            return (await userManager.ResetAccessFailedCountAsync(user)).Succeeded;
+        }
+
+        // There is no count to reset, so Identity would not notice that wrong passwords sent at the
+        // same moment have locked the account, or that its password is new
+        return await context.Users.AnyAsync(current =>
+            current.Id == user.Id && current.ConcurrencyStamp == user.ConcurrencyStamp
         );
     }
 

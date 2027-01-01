@@ -125,6 +125,39 @@ public sealed class PasswordCheckHandlerTests(SqlServerFixture sqlServer)
     }
 
     [Fact]
+    public async Task Check_AccountLocksWhileACorrectPasswordIsChecked_ReturnsNull()
+    {
+        UsersModuleHost? host = null;
+        var otherRequests = new RunOnceDuringPasswordCheck(() =>
+            EnterWrongPasswordsAsync(host!, 5)
+        );
+        host = await StartWithPatAsync(configure: services =>
+            services.AddSingleton<IPasswordHasher<User>>(otherRequests)
+        );
+        await using var disposeHost = host;
+
+        Assert.Null(await CheckAsync(host, Password));
+    }
+
+    [Fact]
+    public async Task Check_PasswordChangesWhileTheOldOneIsChecked_ReturnsNull()
+    {
+        UsersModuleHost? host = null;
+        var otherRequest = new RunOnceDuringPasswordCheck(() =>
+            host!.RunAsync<AccountsHandler, bool>(handler =>
+                handler.SetPasswordAsync("pat.example", "a new long password")
+            )
+        );
+        host = await StartWithPatAsync(configure: services =>
+            services.AddSingleton<IPasswordHasher<User>>(otherRequest)
+        );
+        await using var disposeHost = host;
+
+        Assert.Null(await CheckAsync(host, Password));
+        Assert.NotNull(await CheckAsync(host, "a new long password"));
+    }
+
+    [Fact]
     public async Task Check_AccountLocks_LogsOneWarningWithTheId()
     {
         await using var host = await StartWithPatAsync();
@@ -191,4 +224,25 @@ public sealed class PasswordCheckHandlerTests(SqlServerFixture sqlServer)
         host.RunAsync<UsersDbContext, User>(context =>
             context.Users.SingleAsync(TestContext.Current.CancellationToken)
         );
+
+    /// <summary>Lets other requests finish while the first password is being checked.</summary>
+    private sealed class RunOnceDuringPasswordCheck(Func<Task> work) : PasswordHasher<User>
+    {
+        private bool _hasRun;
+
+        public override PasswordVerificationResult VerifyHashedPassword(
+            User user,
+            string hashedPassword,
+            string providedPassword
+        )
+        {
+            if (!_hasRun)
+            {
+                _hasRun = true;
+                Task.Run(work).GetAwaiter().GetResult();
+            }
+
+            return base.VerifyHashedPassword(user, hashedPassword, providedPassword);
+        }
+    }
 }
