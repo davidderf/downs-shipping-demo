@@ -88,7 +88,7 @@ A new library, `/src/lib/sign-in`, holds the sign-in page, the OAuth addresses, 
 1. The page has no token, so it sends the browser to the API with a standard OAuth request (Authorization Code with PKCE). It shows only "Loading…" until it has a token.
 2. The API looks for the session cookie. With none, it shows the sign-in page **without calling the database**, so the page appears even when the database is paused. OpenIddict looks up its client in the database first, so our own check runs before it. OpenIddict still checks the whole request after the password is entered.
 3. A correct username and password create a session and set the cookie. The browser goes back to the page with a one-time code.
-4. The page exchanges the code for its tokens and removes the code from the address bar.
+4. The page exchanges the code for its tokens and removes the code from the address bar. If the code is refused, or the page never asked for it, such as after signing in from a bookmark of the sign-in page, the page starts again from step 1 by itself. If that happens twice in a row, it shows its trouble message.
 
 On a refresh or in a new tab, step 2 finds the cookie and a live session, and skips the sign-in page. If the database can't be reached to check the session, the API keeps the cookie and shows its own page: "We're having trouble signing you in. Please try again in a few minutes.", with **Try again**.
 

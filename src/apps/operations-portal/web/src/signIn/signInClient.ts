@@ -45,6 +45,8 @@ const renewBeforeExpiryMs = 30_000
 const checkEveryMs = 1000
 // As long as the API may wait for its database
 const requestTimeLimitSeconds = 60
+// In session storage, because starting over leaves the page
+const hasStartedOverKey = 'sign-in-has-started-over'
 
 /**
  * Signs in through the API's address and keeps the tokens in memory only, so a refresh or a new
@@ -112,8 +114,9 @@ export function createSignInClient(settings: SignInSettings) {
 
   async function start() {
     const address = new URL(window.location.href)
+    const requestId = address.searchParams.get('state')
     const isReturning =
-      address.searchParams.has('state') &&
+      requestId !== null &&
       (address.searchParams.has('code') || address.searchParams.has('error'))
     if (!isReturning) {
       goToSignIn()
@@ -123,6 +126,9 @@ export function createSignInClient(settings: SignInSettings) {
     // Before the exchange, because a code works only once
     window.history.replaceState(null, '', address.pathname)
     const departure = departureCount
+    // Someone who signs in from a bookmark of the sign-in page returns with an old request's ID
+    const isOurRequest =
+      (await oidc.settings.stateStore.get(requestId)) !== null
     try {
       const newTokens = readTokens(
         await oidc.processSigninResponse(address.href),
@@ -130,11 +136,25 @@ export function createSignInClient(settings: SignInSettings) {
       const person = await fetchPerson(settings, newTokens.accessToken)
       if (departure !== departureCount) return
       tokens = newTokens
+      sessionStorage.removeItem(hasStartedOverKey)
       setState({ name: 'signedIn', person, getAccessToken, signOut })
       activity?.reportActivity()
       hasActivitySinceRenewal = false
     } catch (error) {
-      if (departure === departureCount) showTrouble(error)
+      if (departure !== departureCount) return
+      const canStartOver = !isOurRequest || isRefusal(error)
+      if (canStartOver && !sessionStorage.getItem(hasStartedOverKey)) {
+        logFailure(
+          'Could not use the answer to a sign-in, starting over',
+          error,
+        )
+        // Only once in a row, or the page could go round in circles
+        sessionStorage.setItem(hasStartedOverKey, 'true')
+        goToSignIn()
+        return
+      }
+
+      showTrouble(error)
     }
   }
 
@@ -188,9 +208,7 @@ export function createSignInClient(settings: SignInSettings) {
       })
       if (departure === departureCount) tokens = readTokens(response)
     } catch (error) {
-      const isRefused =
-        error instanceof ErrorResponse && error.error === 'invalid_grant'
-      if (isRefused && departure === departureCount) goToSignIn()
+      if (isRefusal(error) && departure === departureCount) goToSignIn()
       throw error
     }
   }
@@ -310,6 +328,11 @@ async function fetchPerson(
   }
 
   return { firstName: body.given_name, lastName: body.family_name }
+}
+
+/** The API answered, and the code or refresh token can't be used. */
+function isRefusal(error: unknown) {
+  return error instanceof ErrorResponse && error.error === 'invalid_grant'
 }
 
 /** Only the type, because the rest of an error can hold an address or a token. */

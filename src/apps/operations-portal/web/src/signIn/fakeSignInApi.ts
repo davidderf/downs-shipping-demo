@@ -3,7 +3,7 @@ import { vi, type Mock } from 'vitest'
 interface FakeSignInApi {
   person: { given_name: string; family_name: string }
   renewalAnswer: 'works' | 'offline' | 'unavailable' | 'refused'
-  codeAnswer: 'works' | 'unavailable'
+  codeAnswer: 'works' | 'unavailable' | 'refused'
   exchangedCodes: string[]
   renewedTokens: string[]
   userInfoTokens: string[]
@@ -45,7 +45,14 @@ export function createFakeSignInApi() {
       const form = new URLSearchParams(String(init?.body))
       if (form.get('grant_type') === 'authorization_code') {
         api.exchangedCodes.push(form.get('code')!)
-        return api.codeAnswer === 'works' ? createTokens() : unavailable()
+        switch (api.codeAnswer) {
+          case 'works':
+            return createTokens()
+          case 'unavailable':
+            return unavailable()
+          case 'refused':
+            return refused()
+        }
       }
 
       api.renewedTokens.push(form.get('refresh_token')!)
@@ -57,9 +64,13 @@ export function createFakeSignInApi() {
         case 'unavailable':
           return unavailable()
         case 'refused':
-          return Response.json({ error: 'invalid_grant' }, { status: 400 })
+          return refused()
       }
     }),
+  }
+
+  function refused() {
+    return Response.json({ error: 'invalid_grant' }, { status: 400 })
   }
 
   function unavailable() {

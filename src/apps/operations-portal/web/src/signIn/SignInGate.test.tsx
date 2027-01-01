@@ -80,6 +80,16 @@ async function signIn() {
   openPage()
 }
 
+async function openWithUnknownCode() {
+  history.replaceState(null, '', '/?code=code-1&state=unknown')
+  openPage()
+}
+
+async function openWithRefusedCode() {
+  api.codeAnswer = 'refused'
+  await signIn()
+}
+
 async function signInAndWait() {
   await signIn()
   await waitUntil(() =>
@@ -202,14 +212,54 @@ describe('opening the page', () => {
     expectNoContent()
   })
 
-  it('does not go round in circles with a code it never asked for', async () => {
-    history.replaceState(null, '', '/?code=code-1&state=unknown')
+  it.each([
+    ['a code it never asked for, as from a bookmark', openWithUnknownCode, 0],
+    ['a code that the API refuses', openWithRefusedCode, 1],
+  ])(
+    'starts over by itself after %s',
+    async (_name, openWithBadCode, exchangeCount) => {
+      await openWithBadCode()
 
-    openPage()
+      const address = await waitForAddress()
+      expect(address.pathname).toBe('/connect/authorize')
+      // The browser may be signed in already, and then needs no password
+      expect(address.searchParams.has('ended_session')).toBe(false)
+      expectNoContent()
+      expect(api.exchangedCodes).toHaveLength(exchangeCount)
+
+      cleanup()
+      vi.mocked(leavePage).mockClear()
+      api.codeAnswer = 'works'
+      await signInAndWait()
+    },
+  )
+
+  it.each([
+    ['a code it never asked for', openWithUnknownCode],
+    ['a code that the API refuses', openWithRefusedCode],
+  ])('does not go round in circles with %s', async (_name, openWithBadCode) => {
+    await openWithBadCode()
+    await waitForAddress()
+    cleanup()
+    vi.mocked(leavePage).mockClear()
+
+    await openWithBadCode()
 
     await waitUntil(() => expect(screen.getByRole('alert')).toBeVisible())
     expect(leavePage).not.toHaveBeenCalled()
-    expect(api.exchangedCodes).toEqual([])
+  })
+
+  it('starts over by itself again after a sign-in that worked', async () => {
+    await openWithUnknownCode()
+    await waitForAddress()
+    cleanup()
+    vi.mocked(leavePage).mockClear()
+    await signInAndWait()
+    cleanup()
+
+    await openWithUnknownCode()
+
+    expect((await waitForAddress()).pathname).toBe('/connect/authorize')
   })
 
   it('logs the type of a failure but none of its details', async () => {
