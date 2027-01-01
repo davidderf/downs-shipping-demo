@@ -162,7 +162,9 @@ The other tabs clear their content and tokens too, and go to the sign-in page, n
 ### Wrong passwords
 
 - One message covers every case: "Username or password is incorrect."
-- **Every failed sign-in waits until the same fixed minimum time has passed,** longer than any of the checks normally takes. Identity skips work for a locked account or unknown username, so the response time would otherwise reveal which it was.
+- **Every refused sign-in waits until 2 seconds have passed,** longer than the checks normally take. A wrong password needs more database calls than a locked account or an unknown username, so the response time would otherwise reveal which it was.
+- **Every check does the same password hashing,** even for a locked account or an unknown username, because hashing takes the most processor time.
+- **Passwords for one username are checked one at a time,** whether or not the account exists, with at most 3 in line. More than that get the trouble message at once, without a check. Many guesses at once would otherwise take longer for a real account.
 - 5 wrong passwords in a row lock the account for 15 minutes. A correct one restarts the count. Wrong passwords sent at the same moment must all count.
 - A lock is logged at Warning, with the internal user ID only. Production logs Warning and above, so a run of locks can point to an attack.
 - If the database can't be reached, the page says "We're having trouble signing you in. Please try again in a few minutes."

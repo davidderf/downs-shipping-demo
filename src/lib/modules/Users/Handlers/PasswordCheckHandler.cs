@@ -16,9 +16,18 @@ public sealed class PasswordCheckHandler(
 {
     private const int MaxSaveAttempts = 10;
 
+    // Of a password that nobody knows
+    private static readonly string UnknownUserHash = new PasswordHasher<User>().HashPassword(
+        UnknownUser,
+        Guid.NewGuid().ToString()
+    );
+
+    private static User UnknownUser => new() { FirstName = "", LastName = "" };
+
     /// <returns>
     /// Null for a wrong password, an unknown username and a locked account. The caller must not
-    /// tell them apart. They also take different times, so the caller must hide that too.
+    /// tell them apart. Each does the same hashing, but not the same number of database calls, so the
+    /// caller must hide the difference in time too.
     /// </returns>
     public async Task<CheckedUser?> CheckAsync(string? username, string? password)
     {
@@ -27,12 +36,18 @@ public sealed class PasswordCheckHandler(
         var user = await userManager.FindByNameAsync(username?.Trim() ?? "");
         if (user is null)
         {
+            userManager.PasswordHasher.VerifyHashedPassword(
+                UnknownUser,
+                UnknownUserHash,
+                password ?? ""
+            );
             logger.LogInformation("Password check refused, unknown username");
             return null;
         }
 
         for (var attempt = 1; attempt <= MaxSaveAttempts; attempt++)
         {
+            var isCorrect = await userManager.CheckPasswordAsync(user, password ?? "");
             if (await userManager.IsLockedOutAsync(user))
             {
                 logger.LogInformation(
@@ -42,7 +57,6 @@ public sealed class PasswordCheckHandler(
                 return null;
             }
 
-            var isCorrect = await userManager.CheckPasswordAsync(user, password ?? "");
             if (await TrySaveResultAsync(user, isCorrect))
             {
                 return isCorrect ? Accept(user) : await RefuseAsync(user);

@@ -110,7 +110,7 @@ public sealed partial class SignInPageTests(SqlServerFixture sqlServer)
         var answer = browser.SendFormAsync(page, username, password);
         await host.WaitForFirstRefusalAsync();
 
-        host.Clock.Advance(TimeSpan.FromMilliseconds(999));
+        host.Clock.Advance(TimeSpan.FromMilliseconds(1999));
         await Task.Delay(300, TestContext.Current.CancellationToken);
         Assert.False(answer.IsCompleted);
         host.Clock.Advance(TimeSpan.FromMilliseconds(1));

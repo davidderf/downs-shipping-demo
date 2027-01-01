@@ -124,6 +124,25 @@ public sealed class PasswordCheckHandlerTests(SqlServerFixture sqlServer)
         Assert.Equal(10, changes.FailedSaves);
     }
 
+    [Theory]
+    [InlineData("pat.example", false)]
+    [InlineData("pat.example", true)]
+    [InlineData("nobody.example", false)]
+    public async Task Check_Refused_DoesTheSameHashing(string username, bool isLocked)
+    {
+        var hasher = new CountingPasswordHasher();
+        await using var host = await StartWithPatAsync(configure: services =>
+            services.AddSingleton<IPasswordHasher<User>>(hasher)
+        );
+        await EnterWrongPasswordsAsync(host, isLocked ? 5 : 0);
+        hasher.CheckCount = 0;
+
+        Assert.Null(await CheckAsync(host, WrongPassword, username));
+
+        // Hashing takes most of the time, so more or less of it would show which case it was
+        Assert.Equal(1, hasher.CheckCount);
+    }
+
     [Fact]
     public async Task Check_AccountLocksWhileACorrectPasswordIsChecked_ReturnsNull()
     {
@@ -224,6 +243,21 @@ public sealed class PasswordCheckHandlerTests(SqlServerFixture sqlServer)
         host.RunAsync<UsersDbContext, User>(context =>
             context.Users.SingleAsync(TestContext.Current.CancellationToken)
         );
+
+    private sealed class CountingPasswordHasher : PasswordHasher<User>
+    {
+        public int CheckCount { get; set; }
+
+        public override PasswordVerificationResult VerifyHashedPassword(
+            User user,
+            string hashedPassword,
+            string providedPassword
+        )
+        {
+            CheckCount++;
+            return base.VerifyHashedPassword(user, hashedPassword, providedPassword);
+        }
+    }
 
     /// <summary>Lets other requests finish while the first password is being checked.</summary>
     private sealed class RunOnceDuringPasswordCheck(Func<Task> work) : PasswordHasher<User>

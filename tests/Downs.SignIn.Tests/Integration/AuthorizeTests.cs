@@ -146,6 +146,35 @@ public sealed class AuthorizeTests(SqlServerFixture sqlServer)
     }
 
     [Theory]
+    [InlineData(SignInFlow.Username)]
+    [InlineData("nobody.example")]
+    public async Task SignIn_TooManyAtOnceForOneUsername_ShowsTroubleAtOnce(string username)
+    {
+        await using var host = await SignInHost.StartAsync(sqlServer);
+        using var browser = host.OpenBrowser();
+        var page = await browser.BrowseAsync(browser.CreateAuthorizeAddress());
+        using var silentServer = new TcpListener(IPAddress.Loopback, 0);
+        silentServer.Start();
+        host.FreezeDatabase((IPEndPoint)silentServer.LocalEndpoint);
+        using var waiting = host.OpenBrowser();
+        var waitingPage = await waiting.BrowseAsync(waiting.CreateAuthorizeAddress());
+        var answers = Enumerable
+            .Range(0, 3)
+            .Select(_ => waiting.SendFormAsync(waitingPage, username))
+            .ToList();
+        await host.WaitForLogsAsync("Signing someone in", 3);
+
+        using var response = await browser
+            .SendFormAsync(page, username.ToUpperInvariant())
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        var troublePage = await BrowserPage.ReadAsync(page.Address, response);
+        Assert.Contains(TroubleMessage, troublePage.Html);
+        Assert.All(answers, answer => Assert.False(answer.IsCompleted));
+        Assert.DoesNotContain(host.Logs.Entries, entry => entry.Level >= LogLevel.Warning);
+    }
+
+    [Theory]
     [InlineData(false, "Sign-in request cancelled, the browser stopped waiting")]
     [InlineData(true, "Sign-in cancelled, the browser stopped waiting")]
     public async Task BrowserStopsWaiting_IsNotAnError(bool isSendingForm, string expectedLog)

@@ -28,6 +28,7 @@ public static class SignInExtensions
     )
     {
         services.AddSingleton(settings);
+        services.AddSingleton<PasswordCheckQueue>();
         services.AddScoped<SignInHandler>();
         services.AddScoped<AuthorizeHandler>();
         services.AddScoped<TokenHandler>();

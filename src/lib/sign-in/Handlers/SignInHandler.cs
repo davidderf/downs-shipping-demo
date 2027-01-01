@@ -10,16 +10,18 @@ namespace Downs.SignIn.Handlers;
 /// <summary>Checks what someone entered on the sign-in page, and starts their session.</summary>
 internal sealed class SignInHandler(
     SessionsHandler sessions,
+    PasswordCheckQueue queue,
     IServiceScopeFactory scopeFactory,
     TimeProvider timeProvider,
     ILogger<SignInHandler> logger
 )
 {
     /// <summary>
-    /// Longer than any check normally takes. An unknown username and a locked account need less
-    /// work, so without this the time would tell them apart from a wrong password.
+    /// Longer than a full queue of checks normally takes. An unknown username and a locked account
+    /// need fewer database calls, so without this the time would tell them apart from a wrong
+    /// password.
     /// </summary>
-    private static readonly TimeSpan MinRefusalTime = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan MinRefusalTime = TimeSpan.FromSeconds(2);
 
     public async Task<SignInResult> HandleAsync(
         string? username,
@@ -29,10 +31,17 @@ internal sealed class SignInHandler(
     {
         logger.LogDebug("Signing someone in");
         var startedAt = timeProvider.GetTimestamp();
+        var place = queue.TryJoin(username);
+        if (place is null)
+        {
+            logger.LogInformation("Sign-in stopped, too many at once for one username");
+            return new(SignInOutcome.Trouble);
+        }
+
         using var limit = new SignInTimeLimit(timeProvider, requestAborted);
         try
         {
-            var user = await CheckPasswordAsync(username, password).WaitAsync(limit.Token);
+            var user = await CheckPasswordAsync(place, username, password).WaitAsync(limit.Token);
             if (user is not null)
             {
                 var sessionId = await sessions.StartAsync(user, limit.Token);
@@ -67,9 +76,15 @@ internal sealed class SignInHandler(
     }
 
     // The check can't be cancelled, and may still run after this request has given up waiting. With
-    // its own scope, its database connection stays open until it ends
-    private async Task<CheckedUser?> CheckPasswordAsync(string? username, string? password)
+    // its own scope, its database connection stays open until it ends, and so does its turn
+    private async Task<CheckedUser?> CheckPasswordAsync(
+        PasswordCheckQueue.Place place,
+        string? username,
+        string? password
+    )
     {
+        using var placeUntilChecked = place;
+        await place.WaitForTurnAsync();
         await using var scope = scopeFactory.CreateAsyncScope();
         return await scope
             .ServiceProvider.GetRequiredService<PasswordCheckHandler>()

@@ -22,6 +22,7 @@ internal sealed class SignInHost : IAsyncDisposable
 {
     public const string UnmarkedEndpoint = "/test/no-rule";
     public const string PortalName = "Example Portal";
+    private const string RefusalLog = "Sign-in refused";
 
     private static readonly RSA SharedSigningKey = RSA.Create(2048);
     private static readonly RSA SharedEncryptionKey = RSA.Create(2048);
@@ -118,23 +119,27 @@ internal sealed class SignInHost : IAsyncDisposable
             await Task.Delay(10, TestContext.Current.CancellationToken);
             if (CountRefusals() > earlierRefusals)
             {
-                Clock.Advance(TimeSpan.FromSeconds(1));
+                Clock.Advance(TimeSpan.FromSeconds(2));
             }
         }
 
         return await BrowserPage.ReadAsync(signInPage.Address, await answer);
     }
 
-    public async Task WaitForFirstRefusalAsync()
+    public Task WaitForFirstRefusalAsync() => WaitForLogsAsync(RefusalLog, 1);
+
+    public async Task WaitForLogsAsync(string message, int count)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        while (CountRefusals() == 0)
+        while (CountLogs(message) < count)
         {
             await Task.Delay(10, limit.Token);
         }
     }
 
-    private int CountRefusals() => Logs.Entries.Count(entry => entry.Message == "Sign-in refused");
+    private int CountRefusals() => CountLogs(RefusalLog);
+
+    private int CountLogs(string message) => Logs.Entries.Count(entry => entry.Message == message);
 
     public async ValueTask DisposeAsync() => await _app.DisposeAsync();
 
