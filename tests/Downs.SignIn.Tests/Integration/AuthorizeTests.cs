@@ -200,17 +200,17 @@ public sealed class AuthorizeTests(SqlServerFixture sqlServer)
         );
     }
 
-    [Theory]
-    [InlineData("login")]
-    [InlineData("login%20consent")]
-    public async Task Authorize_PromptLogin_RemovesCookie(string prompt)
+    [Fact]
+    public async Task Authorize_TheBrowsersSessionEnded_AsksForThePasswordWithoutTheDatabase()
     {
         await using var host = await SignInHost.StartAsync(sqlServer);
         using var browser = host.OpenBrowser();
-        await browser.SignInAsync();
+        var endedSession = await SignInAndReadSessionIdAsync(browser);
         host.BreakDatabase();
 
-        var page = await browser.BrowseAsync(browser.CreateAuthorizeAddress(prompt: prompt));
+        var page = await browser.BrowseAsync(
+            browser.CreateAuthorizeAddress(endedSession: endedSession)
+        );
 
         AssertIsSignInPage(page);
         Assert.Null(browser.SessionCookie);
@@ -219,6 +219,29 @@ public sealed class AuthorizeTests(SqlServerFixture sqlServer)
         var portalPage = await browser.BrowseAsync(response.Headers.Location!.OriginalString);
         using var tokens = await browser.SendCodeAsync(portalPage.Address);
         Assert.Equal(HttpStatusCode.OK, tokens.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Authorize_AnotherSessionEnded_KeepsTheBrowsersSession(bool isOlderSession)
+    {
+        await using var host = await SignInHost.StartAsync(sqlServer);
+        using var browser = host.OpenBrowser();
+        var olderSession = await SignInAndReadSessionIdAsync(browser);
+        var newerSession = await SignInAndReadSessionIdAsync(browser, olderSession);
+        Assert.NotEqual(olderSession, newerSession);
+
+        var portalPage = await browser.BrowseAsync(
+            browser.CreateAuthorizeAddress(
+                endedSession: isOlderSession ? olderSession : "not-a-session"
+            )
+        );
+
+        using var response = await browser.SendCodeAsync(portalPage.Address);
+        var tokens = await SignInFlow.ReadTokensAsync(response);
+        Assert.Equal(newerSession, ReadSessionId(tokens));
+        Assert.NotNull(browser.SessionCookie);
     }
 
     [Theory]
@@ -273,6 +296,21 @@ public sealed class AuthorizeTests(SqlServerFixture sqlServer)
 
         AssertIsSignInPage(await browser.BrowseAsync(browser.CreateAuthorizeAddress()));
     }
+
+    private static async Task<string> SignInAndReadSessionIdAsync(
+        SignInFlow browser,
+        string? endedSession = null
+    )
+    {
+        var portalPage = await browser.SignInAsync(
+            browser.CreateAuthorizeAddress(endedSession: endedSession)
+        );
+        using var response = await browser.SendCodeAsync(portalPage.Address);
+        return ReadSessionId(await SignInFlow.ReadTokensAsync(response));
+    }
+
+    private static string ReadSessionId(SignInTokens tokens) =>
+        TokenTests.ReadClaims(tokens.IdToken).GetProperty("sid").GetString()!;
 
     private static void AssertIsSignInPage(BrowserPage page)
     {

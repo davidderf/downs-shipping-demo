@@ -32,7 +32,7 @@ public sealed partial class SignInFlow(HttpMessageHandler api, string apiAddress
     public string CreateAuthorizeAddress(
         string clientId = ClientId,
         string? returnPage = null,
-        string? prompt = null
+        string? endedSession = null
     )
     {
         var challenge = Convert
@@ -45,7 +45,7 @@ public sealed partial class SignInFlow(HttpMessageHandler api, string apiAddress
             $"/connect/authorize?client_id={clientId}&response_type=code&scope=openid%20offline_access"
             + $"&redirect_uri={Uri.EscapeDataString(returnPage)}&state=test-state"
             + $"&nonce=test-nonce&code_challenge={challenge}&code_challenge_method=S256";
-        return prompt is null ? address : $"{address}&prompt={prompt}";
+        return endedSession is null ? address : $"{address}&ended_session={endedSession}";
     }
 
     public static string CreateSignOutAddress(string? idToken, string? returnPage = null)

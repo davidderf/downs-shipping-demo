@@ -110,11 +110,11 @@ function expectNoContent() {
   expect(document.body).toHaveTextContent(/^Loading…$/)
 }
 
-async function expectNewSignIn() {
+async function expectNewSignIn(endedSession = 'session-1') {
   expectNoContent()
   const address = await waitForAddress()
   expect(address.pathname).toBe('/connect/authorize')
-  expect(address.searchParams.get('prompt')).toBe('login')
+  expect(address.searchParams.get('ended_session')).toBe(endedSession)
 }
 
 describe('opening the page', () => {
@@ -134,7 +134,7 @@ describe('opening the page', () => {
       redirect_uri: `${location.origin}/`,
       code_challenge_method: 'S256',
     })
-    expect(parameters).not.toHaveProperty('prompt')
+    expect(parameters).not.toHaveProperty('ended_session')
     expect(leavePage).toHaveBeenCalledTimes(1)
     expect(api.fetch).not.toHaveBeenCalled()
   })
@@ -295,7 +295,7 @@ describe('renewing', () => {
     const address = await waitForAddress()
     expect(address.pathname).toBe('/connect/authorize')
     // Another tab may have kept the sign-in going, so this one may join it
-    expect(address.searchParams.has('prompt')).toBe(false)
+    expect(address.searchParams.has('ended_session')).toBe(false)
   })
 })
 
@@ -429,7 +429,7 @@ describe('signing out', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
 
     expectNoContent()
-    expect(otherTab.received).toContain('signed-out')
+    expect(otherTab.received).toContainEqual({ signedOutSession: 'session-1' })
     const address = await waitForAddress()
     expect(address.origin + address.pathname).toBe(
       'http://localhost:5080/connect/logout',
@@ -444,9 +444,10 @@ describe('signing out', () => {
   it('clears this tab when another tab signs out', async () => {
     await signInAndWait()
 
-    act(() => otherTab.postMessage('signed-out'))
+    act(() => otherTab.postMessage({ signedOutSession: 'session-2' }))
 
-    await expectNewSignIn()
+    // This tab may have an older sign-in than the one that the browser is losing
+    await expectNewSignIn('session-2')
   })
 
   it('stays signed out when a renewal finishes late', async () => {
@@ -473,7 +474,7 @@ describe('signing out', () => {
   it('stays signed out when another tab signs out before the code is exchanged', async () => {
     await signIn()
 
-    act(() => otherTab.postMessage('signed-out'))
+    act(() => otherTab.postMessage({ signedOutSession: 'session-1' }))
 
     await expectNewSignIn()
     await pass(minute)

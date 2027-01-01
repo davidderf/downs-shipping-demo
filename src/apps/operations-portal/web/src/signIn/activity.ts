@@ -20,8 +20,8 @@ export function watchActivity({
 }: {
   /** Returns whether the activity counted. Other tabs hear only about activity that did. */
   onActivity: () => boolean
-  /** Called when another tab signs out. */
-  onSignedOut: () => void
+  /** Called with the ID of the session that another tab signed out of. */
+  onSignedOut: (sessionId: string) => void
 }) {
   const otherTabs = new BroadcastChannel('sign-in')
   let readMsSinceMessage: (() => number) | undefined
@@ -38,7 +38,7 @@ export function watchActivity({
 
   function handleMessage({ data }: MessageEvent) {
     if (data === 'activity') onActivity()
-    if (data === 'signed-out') onSignedOut()
+    if (data.signedOutSession) onSignedOut(data.signedOutSession)
   }
 
   otherTabs.addEventListener('message', handleMessage)
@@ -52,7 +52,8 @@ export function watchActivity({
 
   return {
     reportActivity,
-    reportSignOut: () => otherTabs.postMessage('signed-out'),
+    reportSignOut: (sessionId: string) =>
+      otherTabs.postMessage({ signedOutSession: sessionId }),
     stop: () => {
       otherTabs.removeEventListener('message', handleMessage)
       otherTabs.close()

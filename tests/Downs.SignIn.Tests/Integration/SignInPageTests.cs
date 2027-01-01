@@ -49,7 +49,7 @@ public sealed partial class SignInPageTests(SqlServerFixture sqlServer)
         using var wrongVerifier = await browser.SendCodeAsync(stolen.Address, new string('a', 43));
         Assert.Equal(HttpStatusCode.BadRequest, wrongVerifier.StatusCode);
 
-        var used = await browser.SignInAsync(browser.CreateAuthorizeAddress(prompt: "login"));
+        var used = await browser.BrowseAsync(browser.CreateAuthorizeAddress());
         using var first = await browser.SendCodeAsync(used.Address);
         using var second = await browser.SendCodeAsync(used.Address);
 

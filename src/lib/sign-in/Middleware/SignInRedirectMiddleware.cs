@@ -15,22 +15,25 @@ internal sealed class SignInRedirectMiddleware(
     ILogger<SignInRedirectMiddleware> logger
 )
 {
-    private const string PromptParameter = "prompt";
-    private const string LoginPrompt = "login";
+    /// <summary>
+    /// The page sends the ID of a session that ended. Its cookie may still be here, and must not
+    /// sign the person back in. A cookie from a newer sign-in stays.
+    /// </summary>
+    private const string EndedSessionParameter = "ended_session";
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (context.Request.Query[PromptParameter].ToString().Split(' ').Contains(LoginPrompt))
+        var sessionId = await SessionCookie.ReadSessionIdAsync(context);
+        if (sessionId is not null && sessionId == ReadEndedSessionId(context))
         {
-            logger.LogDebug("Showing the sign-in page, a new sign-in was asked for");
+            logger.LogDebug("Removing the cookie of session {SessionId}, which ended", sessionId);
             await SessionCookie.RemoveAsync(context);
-            context.Response.Redirect(SignInPaths.ToSignIn(CreateAddressWithoutPrompt(context)));
-            return;
+            sessionId = null;
         }
 
-        if (await SessionCookie.ReadSessionIdAsync(context) is null)
+        if (sessionId is null)
         {
-            logger.LogDebug("Showing the sign-in page, no session cookie");
+            logger.LogDebug("Showing the sign-in page, no session to continue");
             context.Response.Redirect(
                 SignInPaths.ToSignIn(context.Request.GetEncodedPathAndQuery())
             );
@@ -40,10 +43,8 @@ internal sealed class SignInRedirectMiddleware(
         await next(context);
     }
 
-    // With the prompt still there, signing in would lead straight back to the sign-in page
-    private static string CreateAddressWithoutPrompt(HttpContext context) =>
-        SignInPaths.Authorize
-        + QueryString.Create(
-            context.Request.Query.Where(parameter => parameter.Key != PromptParameter)
-        );
+    private static Guid? ReadEndedSessionId(HttpContext context) =>
+        Guid.TryParse(context.Request.Query[EndedSessionParameter], out var sessionId)
+            ? sessionId
+            : null;
 }

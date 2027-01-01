@@ -138,7 +138,7 @@ Ending a session and renewing it at the same moment must never bring it back.
 - Selecting, typing or scrolling counts as activity. Tabs tell each other about activity, so working in one tab keeps the others signed in.
 - About once every 5 minutes, just before the access token expires, the page renews it, but only if there was activity since the last renewal.
 - At 30 idle minutes, or 8 hours after the password was entered, the page clears its content and tokens and goes to the sign-in page. A computer that wakes from sleep checks this before it shows anything.
-- This request asks for a new sign-in (`prompt=login`), which removes the cookie without calling the database, because the database has usually paused by then.
+- This request names the session that ended. If the cookie is for that session, the API removes it without calling the database, because the database has usually paused by then. If the person has signed in again in another tab, the cookie is for the newer session, so this tab continues with that one.
 
 **How exact the limits are:** the page signs out at exactly 30 minutes and 8 hours. If someone bypasses the page, the server stops them within about 35 minutes of their last activity, and within 5 minutes after the 8 hours.
 
@@ -152,7 +152,7 @@ OpenIddict replaces the refresh token at each renewal. The old one still works f
 2. It goes to the API's standard sign-out address with its ID token, which says which session to end. This works even if the cookie is already gone.
 3. The API ends the session, removes the cookie and returns to the page, which goes to the sign-in page.
 
-The other tabs clear their content and tokens too, and go to the sign-in page with `prompt=login`. They can't be signed back in by a cookie that is about to be removed.
+The other tabs clear their content and tokens too, and go to the sign-in page, naming the session that was signed out. They can't be signed back in by a cookie that is about to be removed.
 
 - A page that the browser restores with the Back button has no content or tokens left, and starts at step 1.
 - An access token that someone copied beforehand can still call the API for up to 5 minutes.

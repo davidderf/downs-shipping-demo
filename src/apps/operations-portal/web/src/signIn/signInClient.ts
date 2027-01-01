@@ -32,6 +32,7 @@ interface Tokens {
   accessToken: string
   refreshToken: string
   idToken: string
+  sessionId: string
   profile: UserProfile
   lifetimeMs: number
   readAgeMs: () => number
@@ -81,13 +82,23 @@ export function createSignInClient(settings: SignInSettings) {
     }
   }
 
-  function goToSignIn(prompt?: 'login') {
-    void leaveFor(async () => (await oidc.createSigninRequest({ prompt })).url)
+  /**
+   * With the ID of a session that ended, the API asks for the password, unless the browser has a
+   * newer sign-in. Without one, it continues any sign-in that the browser has.
+   */
+  function goToSignIn(endedSessionId?: string) {
+    void leaveFor(async () => {
+      const extraQueryParams = endedSessionId
+        ? { ended_session: endedSessionId }
+        : undefined
+      return (await oidc.createSigninRequest({ extraQueryParams })).url
+    })
   }
 
   function signOut() {
-    const idToken = tokens?.idToken
-    activity?.reportSignOut()
+    if (!tokens) return
+    const { idToken, sessionId } = tokens
+    activity?.reportSignOut(sessionId)
     void leaveFor(
       async () =>
         (await oidc.createSignoutRequest({ id_token_hint: idToken })).url,
@@ -129,11 +140,11 @@ export function createSignInClient(settings: SignInSettings) {
 
   /** Must run before anything counts as activity, or waking up would extend an old sign-in. */
   function endIfOver() {
+    if (!tokens) return false
     const isOver =
-      tokens !== undefined &&
-      (readIdleMs() >= maxIdleMs ||
-        tokens.readMsSincePassword() >= maxMsSincePassword)
-    if (isOver) goToSignIn('login')
+      readIdleMs() >= maxIdleMs ||
+      tokens.readMsSincePassword() >= maxMsSincePassword
+    if (isOver) goToSignIn(tokens.sessionId)
     return isOver
   }
 
@@ -206,7 +217,7 @@ export function createSignInClient(settings: SignInSettings) {
     connect: () => {
       activity = watchActivity({
         onActivity: recordActivity,
-        onSignedOut: () => goToSignIn('login'),
+        onSignedOut: goToSignIn,
       })
       const timer = window.setInterval(check, checkEveryMs)
       document.addEventListener('visibilitychange', check)
@@ -259,7 +270,8 @@ function readTokens(response: SigninResponse): Tokens {
     !refresh_token ||
     !id_token ||
     !expires_in ||
-    !profile.auth_time
+    !profile.auth_time ||
+    !profile.sid
   ) {
     throw new Error('The API reply is not a complete sign-in')
   }
@@ -271,6 +283,7 @@ function readTokens(response: SigninResponse): Tokens {
     accessToken: access_token,
     refreshToken: refresh_token,
     idToken: id_token,
+    sessionId: profile.sid,
     profile,
     lifetimeMs: expires_in * 1000,
     readAgeMs,

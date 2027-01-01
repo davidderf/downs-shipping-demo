@@ -78,7 +78,7 @@ describe('watchActivity', () => {
     watchActivity({ onActivity, onSignedOut }).stop()
     window.dispatchEvent(new KeyboardEvent('keydown'))
     otherTab.postMessage('activity')
-    otherTab.postMessage('signed-out')
+    otherTab.postMessage({ signedOutSession: 'session-1' })
 
     expect(onActivity).not.toHaveBeenCalled()
     expect(onSignedOut).not.toHaveBeenCalled()
