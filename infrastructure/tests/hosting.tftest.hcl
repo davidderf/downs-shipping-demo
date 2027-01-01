@@ -94,10 +94,27 @@ run "operations_api" {
 
   assert {
     condition = azurerm_linux_web_app.operations_api.app_settings == tomap({
-      PortalOrigin             = "https://dmd-downs-ops-wus2-web-ca.environment.example.com"
-      WEBSITE_RUN_FROM_PACKAGE = "1"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED = "true"
+      ConnectionStrings__Downs            = "Server=tcp:database.example.com,1433;Database=dmd-downs-wus3-sqldb;Authentication=Active Directory Managed Identity;User ID=00000000-0000-0000-0000-00000000000c;Encrypt=True"
+      KeyVault__Address                   = "https://vault.example.com/"
+      KeyVault__IdentityClientId          = "00000000-0000-0000-0000-00000000000c"
+      PortalOrigin                        = "https://dmd-downs-ops-wus2-web-ca.environment.example.com"
+      WEBSITE_RUN_FROM_PACKAGE            = "1"
     })
-    error_message = "The API must allow only the Operations web's address, and run from its ZIP file."
+    error_message = "The API must have exactly these settings. It reaches the database and Key Vault as its own identity."
+  }
+
+  assert {
+    condition     = length(regexall("(?i)password|pwd", azurerm_linux_web_app.operations_api.app_settings["ConnectionStrings__Downs"])) == 0
+    error_message = "The connection string must have no password."
+  }
+
+  assert {
+    condition = alltrue([
+      for name in keys(azurerm_linux_web_app.operations_api.app_settings) :
+      length(regexall("(?i)SigningKey|EncryptionKey|ApiKey", name)) == 0
+    ])
+    error_message = "Keys must be in Key Vault, because the pull request preview can read the API's settings."
   }
 }
 

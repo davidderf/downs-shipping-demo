@@ -153,7 +153,8 @@ jobs:
           API_IDENTITY_NAME=$(jq -er .api_identity_name.value <<<"$outputs")
           DATABASE_SERVER=$(jq -er .database_server.value <<<"$outputs")
           DATABASE_NAME=$(jq -er .database_name.value <<<"$outputs")
-          export API_IDENTITY_CLIENT_ID API_IDENTITY_NAME DATABASE_SERVER DATABASE_NAME
+          PORTAL_ORIGIN=$(jq -er .operations_web_url.value <<<"$outputs")
+          export API_IDENTITY_CLIENT_ID API_IDENTITY_NAME DATABASE_SERVER DATABASE_NAME PORTAL_ORIGIN
           # The Azure CLI keeps this token for the program. Asking for the first one after a long wait
           # could fail, because GitHub's proof of identity from the sign-in lasts only a few minutes
           az account get-access-token --scope https://database.windows.net/.default --output none

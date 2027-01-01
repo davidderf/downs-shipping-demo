@@ -1,10 +1,12 @@
 using Downs.Modules.Users.Extensions;
 using Downs.OperationsPortal.Api.Accounts;
 using Downs.OperationsPortal.Api.CommitVersion;
+using Downs.OperationsPortal.Api.KeyVault;
 using Downs.OperationsPortal.Api.SignIn;
 using Downs.SignIn.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddKeyVault();
 
 // Anything but a full address is refused, because "*" would let every website read the responses
 if (

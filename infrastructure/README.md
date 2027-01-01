@@ -22,6 +22,8 @@ Terraform creates the rest:
 - **[main.tf](main.tf):** the App Service plan, the two apps, the Container Apps environment and the $5 budget alert.
 - **[data.tf](data.tf):** the SQL server and its database, the Key Vault, and the identity that the Operations API uses to reach them. The server and database are in West US 3, because Azure doesn't let this subscription create a SQL server in West US 2.
 
+The Key Vault starts empty. You add its three secrets in [step 7](#7-sign-in-keys-and-accounts).
+
 ## Keep private values private
 
 This repo is public, and so are its workflow logs. These steps read your subscription ID, tenant ID and other IDs straight into the terminal's memory and send them to GitHub without showing them. Don't paste IDs, your email address or a Terraform plan into an issue, a pull request, a commit or a chat.
@@ -37,6 +39,19 @@ Do only these steps, in order, **before** you merge the pull request that adds t
 5. Do the [final check](#5-final-check).
 
 If this is your first time here, skip this section and start at step 1.
+
+## Already set up before sign-in was added?
+
+Do these steps, in order, **before** you merge the pull request that adds sign-in. Without the first two keys, the new Operations API can't start, so the deployment fails and puts the previous version back.
+
+1. [Sign in](#12-sign-in) and [set the names](#13-set-the-names), which now include the Key Vault.
+2. [Let yourself add secrets](#71-let-yourself-add-secrets).
+3. [Create the sign-in keys](#72-create-the-sign-in-keys).
+4. [Create the accounts key](#73-create-the-accounts-key).
+
+After the merge has deployed, [create an account](#74-create-an-account) and [sign in on the live site](#75-sign-in-on-the-live-site).
+
+If this is your first time here, skip this section too.
 
 ## 1. Tools and sign-in
 
@@ -107,6 +122,7 @@ STORAGE_ACCOUNT=dmddownstfwus2sa
 CONTAINER=tfstate
 PREVIEW_IDENTITY=dmd-downs-gh-wus2-preview-id
 DEPLOY_IDENTITY=dmd-downs-gh-wus2-deploy-id
+VAULT=dmd-downs-wus2-kv
 
 # Reads one value from Azure, without the Windows line ending
 az_value() { az "$@" --output tsv | tr -d '\r'; }
@@ -164,7 +180,7 @@ for provider in Microsoft.App Microsoft.Web Microsoft.ManagedIdentity Microsoft.
 done
 ```
 
-Azure doesn't let every subscription create a SQL server in every region. This prints `GP_S_Gen5_2` if the database's region accepts yours. If it prints nothing or an error, see `ProvisioningDisabled` in [Troubleshooting](#7-troubleshooting).
+Azure doesn't let every subscription create a SQL server in every region. This prints `GP_S_Gen5_2` if the database's region accepts yours. If it prints nothing or an error, see `ProvisioningDisabled` in [Troubleshooting](#8-troubleshooting).
 
 ```bash
 az_value sql db list-editions --location westus3 --edition GeneralPurpose \
@@ -559,7 +575,7 @@ image_visibility() {
 expect 4.2 "public image" public "$(image_visibility)"
 ```
 
-The setup is complete. The next merge to `main` deploys the site.
+GitHub is ready to deploy. Do the trial run next, because it also creates the Key Vault. The Operations API needs keys in that vault before it can start.
 
 ## 6. Trial run
 
@@ -590,6 +606,8 @@ Read the plan, then type `yes`. It should say `11 to add, 0 to change, 0 to dest
 terraform -chdir=infrastructure plan | grep "No changes"
 ```
 
+Then do steps [7.1](#71-let-yourself-add-secrets) to [7.3](#73-create-the-accounts-key), which put the keys in the new Key Vault. Without them, the Operations API can't start and step 6.2 fails.
+
 ### 6.2 Deploy both apps
 
 Commit your work first, because this builds the version in your last commit.
@@ -614,19 +632,21 @@ docker push "$IMAGE"
 bash .github/scripts/deploy-apps.sh deploy "$COMMIT" "$WORK/api.zip" "$IMAGE"
 ```
 
-**Check:** `echo "$WEB_URL"` prints the live address. Open it in a browser. It shows `Hello from the DOWNS API`.
+**Check:** `echo "$WEB_URL"` prints the live address. Open it in a browser. After a moment it shows the page **Sign in to Operations Portal**. You can't sign in yet, because the database has no tables.
 
 Then check who can reach what:
 
 ```bash
 curl -s -o NUL -w '%{http_code}\n' "http://${WEB_URL#https://}"
 curl -s -o NUL -w '%{http_code}\n' "http://${API_URL#https://}/api/greeting"
+curl -s -o NUL -w '%{http_code}\n' "$API_URL/api/greeting"
 curl -s -D - -o NUL -H 'Origin: https://other.example.com' "$API_URL/api/greeting" | grep -ci access-control-allow-origin
 curl -s -o NUL -w '%{http_code}\n' "https://$STORAGE_ACCOUNT.blob.core.windows.net/$CONTAINER/downs.tfstate"
 ```
 
 - The first two print a redirect (`301`, `302`, `307` or `308`), because both apps only work over HTTPS.
-- The third prints `0`, because the API doesn't let other websites read its answers.
+- The third prints `401`, because nobody is signed in.
+- The fourth prints `0`, because the API doesn't let other websites read its answers.
 - The last prints a number from `400` up, because the state is private.
 
 ### 6.3 Preview a pull request
@@ -635,7 +655,7 @@ curl -s -o NUL -w '%{http_code}\n' "https://$STORAGE_ACCOUNT.blob.core.windows.n
 
 **Why:** the preview must run while the resources exist, or it can't show a missing permission.
 
-**Check:** after a few minutes, the pull request has a comment that says `No changes to Azure resources.` If the preview failed instead, follow the comment's link and look for the error in [Troubleshooting](#7-troubleshooting).
+**Check:** after a few minutes, the pull request has a comment that says `No changes to Azure resources.` If the preview failed instead, follow the comment's link and look for the error in [Troubleshooting](#8-troubleshooting).
 
 ### 6.4 Check that a bad version is undone
 
@@ -664,7 +684,7 @@ API_WAIT_SECONDS=120 bash .github/scripts/deploy-apps.sh deploy bad-version "$WO
 bash .github/scripts/deploy-apps.sh restore "$COMMIT" "$IMAGE"
 ```
 
-It ends with `The Operations web is ready.`, and the live site shows the greeting again.
+It ends with `The Operations web is ready.`, and the live site shows the sign-in page again.
 
 ### 6.5 Check that the API can use its identity
 
@@ -688,7 +708,7 @@ for resource in https://database.windows.net/ https://vault.azure.net; do
 done
 ```
 
-**Why:** later features use this identity to reach the database and Key Vault without a password. This checks that the Free tier supports it. The command counts the tokens instead of showing them.
+**Why:** the API uses this identity to reach the database and Key Vault without a password. This checks that the Free tier supports it. The command counts the tokens instead of showing them.
 
 **Check:** it prints `1` twice.
 
@@ -708,13 +728,14 @@ az sql server firewall-rule create --name trial --server "$SQL_SERVER" --resourc
   --start-ip-address "$MY_ADDRESS" --end-ip-address "$MY_ADDRESS" --output none
 ```
 
-Then run the program that creates the tables and gives the API its access:
+Then run the program that creates the tables, registers the Operations web's address for sign-in, and gives the API its access:
 
 ```bash
 export DATABASE_SERVER=$(terraform -chdir=infrastructure output -raw database_server)
 export DATABASE_NAME=$(terraform -chdir=infrastructure output -raw database_name)
 export API_IDENTITY_NAME=$(terraform -chdir=infrastructure output -raw api_identity_name)
 export API_IDENTITY_CLIENT_ID=$(terraform -chdir=infrastructure output -raw api_identity_client_id)
+export PORTAL_ORIGIN=$(terraform -chdir=infrastructure output -raw operations_web_url)
 dotnet run --project src/database-config
 ```
 
@@ -757,14 +778,158 @@ az_value resource list --resource-group "$RESOURCE_GROUP" --query "[].name"
 
 **Check:** only the storage account and the two identities are listed. Then straight away repeat steps 6.1 and 6.2 to prove that the names can be used again. This also recovers the deleted Key Vault.
 
-Finish by removing everything again, and this time delete the vault for good, so the first merge starts from nothing:
+Finish by removing everything again:
 
 ```bash
 terraform -chdir=infrastructure destroy
-az keyvault purge --name dmd-downs-wus2-kv --location "$LOCATION"
 ```
 
-## 7. Troubleshooting
+The first merge then creates it all, and recovers the deleted vault with your keys. Azure keeps a deleted vault for only 7 days. If you merge later than that, the first deployment creates an empty vault and fails. Then do steps 7.1 to 7.3 and select **Re-run all jobs**.
+
+## 7. Sign-in keys and accounts
+
+Signing in needs three secrets in the Key Vault. Terraform doesn't create them, because it would keep a copy in its state.
+
+| Secret                  | Used for                                       | Without it                             |
+| ----------------------- | ---------------------------------------------- | -------------------------------------- |
+| `SignIn--SigningKey`    | Proving that a sign-in token came from the API | The API can't start                    |
+| `SignIn--EncryptionKey` | Keeping what is inside those tokens private    | The API can't start                    |
+| `Accounts--ApiKey`      | Letting you create accounts and set passwords  | The API refuses every accounts request |
+
+Do steps 7.1 to 7.3 after the vault exists and before the Operations API is deployed. Do them again if the vault was deleted for good. If it was only deleted and recovered, the secrets are still there, but your own access isn't.
+
+### 7.1 Let yourself add secrets
+
+If this is a new terminal, do step 1.3 first.
+
+```bash
+MY_ID=$(az_value ad signed-in-user show --query id)
+az role assignment create --assignee-object-id "$MY_ID" --assignee-principal-type User \
+  --role "Key Vault Secrets Officer" --output none \
+  --scope "$GROUP_SCOPE/providers/Microsoft.KeyVault/vaults/$VAULT"
+```
+
+**Why:** the Owner role lets you manage the vault, but not read or change the secrets in it. This role covers only this vault.
+
+**Check:** Azure can take up to 10 minutes to apply a role. Repeat this until it finishes without an error. It lists the names of the secrets, so it prints nothing for a new vault.
+
+```bash
+az_value keyvault secret list --vault-name "$VAULT" --query "[].name"
+```
+
+### 7.2 Create the sign-in keys
+
+```bash
+# Leaves out the first and last lines of the key file, and joins the rest into one line
+new_sign_in_key() {
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 2>/dev/null | sed '/-----/d' | tr -d '\r\n'
+}
+for name in SignIn--SigningKey SignIn--EncryptionKey; do
+  KEY=$(new_sign_in_key)
+  if [ "${#KEY}" -gt 2000 ]; then
+    az keyvault secret set --vault-name "$VAULT" --name "$name" --value "$KEY" --output none
+  else
+    echo "Could not create a key for $name"
+  fi
+done
+unset KEY
+```
+
+**Why:** anyone with the signing key could make their own sign-in tokens. These commands never show a key or save it in a file. Git Bash includes `openssl`.
+
+**Check:** this prints two numbers near `2392`, which are the lengths of the keys.
+
+```bash
+for name in SignIn--SigningKey SignIn--EncryptionKey; do
+  az_value keyvault secret show --vault-name "$VAULT" --name "$name" --query "length(value)"
+done
+```
+
+**To replace the keys later,** such as after a leak, repeat this step and [restart the API](#restart-the-api). Everyone then has to sign in again.
+
+### 7.3 Create the accounts key
+
+```bash
+az keyvault secret set --vault-name "$VAULT" --name Accounts--ApiKey \
+  --value "$(openssl rand -base64 32 | tr -d '\r\n')" --output none
+```
+
+**Why:** this key lets you create accounts before any account exists. Anyone who has it can set anyone's password.
+
+**Check:** this prints `44`.
+
+```bash
+az_value keyvault secret show --vault-name "$VAULT" --name Accounts--ApiKey --query "length(value)"
+```
+
+**To replace the key later,** repeat this step, [restart the API](#restart-the-api), and save the new key in Postman as in step 7.4. The old key works until the restart.
+
+#### Restart the API
+
+The API reads the vault only when it starts:
+
+```bash
+az webapp restart --name dmd-downs-ops-wus2-api-as --resource-group "$RESOURCE_GROUP"
+```
+
+**Check:** after a minute, the live address shows the sign-in page.
+
+### 7.4 Create an account
+
+Do this after the site is deployed and its database is configured. A merge does both.
+
+**Where:** the [Postman](https://www.postman.com/downloads/) desktop app. Keep the key and passwords in its **Local Vault**, which stays on your computer. Postman can copy everything else in a request to your Postman account, so use made-up names such as `pat.example` and Pat Example, and never type the key or a password into a request.
+
+1. Print the API's address, without `https://`:
+
+   ```bash
+   az_value webapp show --name dmd-downs-ops-wus2-api-as --resource-group "$RESOURCE_GROUP" --query defaultHostName
+   ```
+
+2. Copy the accounts key without showing it. If Windows keeps your clipboard history (**Settings > System > Clipboard**), turn that off first.
+
+   ```bash
+   az_value keyvault secret show --vault-name "$VAULT" --name Accounts--ApiKey --query value | tr -d '\n' | clip
+   ```
+
+3. In Postman, select **Vault** at the bottom, then **Local Vault**. The first time, it gives you a vault key to keep somewhere safe, such as a password manager.
+4. Add two secrets. For each, enter the address from item 1 under **Allowed domains**, so that Postman can't send it anywhere else.
+
+   | Key              | Value                                                                         |
+   | ---------------- | ----------------------------------------------------------------------------- |
+   | `accounts-key`   | Paste the key                                                                 |
+   | `staff-password` | A new password with 12 to 128 characters, but no `"` or `\`, which break JSON |
+
+5. Clear the clipboard: `echo | clip`
+6. Send this request, with the address from item 1:
+
+   | Part    | Value                                                                                                                               |
+   | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+   | Address | `POST https://<address>/api/accounts`                                                                                               |
+   | Header  | `X-Api-Key` with the value `{{vault:accounts-key}}`                                                                                 |
+   | Body    | **raw**, **JSON**: `{"username": "pat.example", "firstName": "Pat", "lastName": "Example", "password": "{{vault:staff-password}}"}` |
+
+**Check:** it answers `201` with the account's ID, username and names.
+
+| Other answer | Meaning                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------- |
+| `400`        | The answer says what to correct                                                                                |
+| `401`        | The key is missing or wrong, or the API hasn't restarted since you changed it                                  |
+| `409`        | The username is taken                                                                                          |
+| `429`        | More than 10 requests in a minute. Wait a minute                                                               |
+| `500`        | The database may have been paused. Wait a minute and send it again. `409` then means that the first one worked |
+
+**To set a new password later,** put it in `staff-password` and send `PUT https://<address>/api/accounts/password` with the same header and the body `{"username": "pat.example", "password": "{{vault:staff-password}}"}`. It answers `204`. This also unlocks the account and signs it out everywhere, within 5 minutes. `404` means that the username doesn't exist or the password has the wrong length.
+
+### 7.5 Sign in on the live site
+
+Open the live address, which is in the summary of the last deployment, and sign in with the new account.
+
+**Check:** the greeting appears, with the account's first and last name at the top. Refresh the page, and you stay signed in. Select **Sign out**, and the sign-in page returns.
+
+If it says "We're having trouble signing you in", the database was paused. Wait a minute and try again.
+
+## 8. Troubleshooting
 
 To see an error, open the repo's **Actions** tab on GitHub, select the failed run (one execution of a workflow), then the failed job and step.
 
@@ -783,7 +948,7 @@ To see an error, open the repo's **Actions** tab on GitHub, select the failed ru
 | `MissingSubscriptionRegistration`                                                                              | A resource provider isn't registered                                                                                                                                                                | Repeat step 2.2                                                                                                                                                                                                                                                                                                                        |
 | `Website with given name ... already exists`, or `StorageAccountAlreadyTaken`                                  | These names are shared by everyone on Azure, and someone else has this one                                                                                                                          | For the API, change its name in [main.tf](main.tf). For the storage account, change it in step 1.3 and repeat from step 2.3                                                                                                                                                                                                            |
 | `ProvisioningDisabled`, or step 2.2's region check prints nothing                                              | Azure doesn't let your subscription create a SQL server in West US 3                                                                                                                                | Run step 2.2's region check with other regions, such as `centralus`. Then change `database_location` and the two `wus3` names in [data.tf](data.tf). Azure keeps every free database of a subscription in the region of the first one                                                                                                  |
-| The SQL server's or Key Vault's name is already taken                                                          | These names are shared by everyone on Azure, and someone else has this one. A deleted vault also keeps its name for 7 days                                                                          | If the vault was yours, `az keyvault list-deleted --query "[].name"` lists it, and you can delete it for good as in step 8.1. Otherwise change the name in [data.tf](data.tf)                                                                                                                                                          |
+| The SQL server's or Key Vault's name is already taken                                                          | These names are shared by everyone on Azure, and someone else has this one. A deleted vault also keeps its name for 7 days                                                                          | If the vault was yours, `az keyvault list-deleted --query "[].name"` lists it, and you can delete it for good as in step 9.1. Otherwise change the name in [data.tf](data.tf)                                                                                                                                                          |
 | `AuthorizationFailed` for `Microsoft.Authorization/roleAssignments/write` or `delete`                          | The deploy identity's role for giving access is missing, or its condition refuses the request                                                                                                       | Do the check in step 2.7. The condition allows only "Key Vault Secrets User", and only for app identities. If a pull request needs to give out another role, change the condition in step 2.7 first                                                                                                                                    |
 | `Step failed: Wait for the database` with SQL error `40615`                                                    | The database's firewall refused GitHub for 10 minutes                                                                                                                                               | In the Azure portal, open the SQL server's **Security > Networking** and check that **Allow Azure services and resources to access this server** is on. Then re-run the workflow, which also puts the setting back                                                                                                                     |
 | `Step failed: Wait for the database` with SQL error `40613` or `-2`                                            | The database was still paused or unavailable after 10 minutes                                                                                                                                       | Check the next row. If the allowance isn't used up, re-run the workflow                                                                                                                                                                                                                                                                |
@@ -791,11 +956,16 @@ To see an error, open the repo's **Actions** tab on GitHub, select the failed ru
 | Every deployment fails at `Wait for the database`, and the live site still works                               | The database's free allowance for the month may have run out. Azure then keeps it paused until the next month                                                                                       | In the Azure portal, open the database's **Overview** and look at **Free monthly vCore amount**. If nothing is left, wait until the next month and re-run the workflow. Don't choose to continue with charges: that can't be undone                                                                                                    |
 | `Step failed: Wait for the database` with SQL error `18456`                                                    | The deploy identity isn't the database's administrator                                                                                                                                              | Select **Re-run all jobs**. Terraform makes it the administrator again                                                                                                                                                                                                                                                                 |
 | `Step failed: Apply migrations` or `Step failed: Give the API its access`                                      | Azure may have dropped the connection, which often shows as SQL error `1223`. If it fails again, a migration doesn't work with the live database. The site stays on its previous version either way | Re-run the workflow first, which is safe. If it fails again at `Apply migrations`, the log names the migration and the SQL error number. Fix it in a new pull request. If the migration was only partly applied, the fix must work from there, because tables are never rolled back                                                    |
-| A deployment fails after the pull request that added the Key Vault was reverted                                | Without that pull request's settings, Terraform tries to delete the vault for good, which the deploy identity may not do                                                                            | Do [Revert the database and Key Vault](#revert-the-database-and-key-vault)                                                                                                                                                                                                                                                             |
-| `Deployments may not delete ... Nothing in Azure was changed.`                                                 | A merged pull request removes the SQL server or database, or changes its name, region or another setting that Azure can't change in place. Terraform would delete the database and its data         | Revert that pull request, or correct it in a new one. Every deployment fails until then. To delete the database on purpose, do [step 8.1](#81-remove-the-site), or [Revert the database and Key Vault](#revert-the-database-and-key-vault) when reverting pull request #35                                                             |
-| The same error, but no pull request changed the server or the database                                         | Creating the server or database failed partway, so Terraform marked it to be replaced                                                                                                               | Check it in the Azure portal. If it looks right, do step 1.3, then the first block and `init` command of step 6.1. Run `terraform -chdir=infrastructure untaint <name in the error>`, then re-run the workflow. If it is new, empty and broken, do step 8.1, which removes the whole site, then select **Re-run all jobs**             |
+| A deployment fails after the pull request that added the Key Vault was reverted                                | Without that pull request's settings, Terraform tries to delete the vault for good, which the deploy identity may not do                                                                            | Merge a pull request that puts the Key Vault back. Sign-in needs it                                                                                                                                                                                                                                                                    |
+| `Deployments may not delete ... Nothing in Azure was changed.`                                                 | A merged pull request removes the SQL server or database, or changes its name, region or another setting that Azure can't change in place. Terraform would delete the database and its data         | Revert that pull request, or correct it in a new one. Every deployment fails until then. To delete the database on purpose, do [step 9.1](#91-remove-the-site)                                                                                                                                                                         |
+| The same error, but no pull request changed the server or the database                                         | Creating the server or database failed partway, so Terraform marked it to be replaced                                                                                                               | Check it in the Azure portal. If it looks right, do step 1.3, then the first block and `init` command of step 6.1. Run `terraform -chdir=infrastructure untaint <name in the error>`, then re-run the workflow. If it is new, empty and broken, do step 9.1, which removes the whole site, then select **Re-run all jobs**             |
 | `Error acquiring the state lock`                                                                               | Another run is using the state, or a stopped run left it locked                                                                                                                                     | Check that no deployment is running (`gh run list --workflow build-and-test.yml`). Then do the first terminal block of step 6.1 and its `init` command, and run `terraform -chdir=infrastructure force-unlock <ID>` with the lock ID from the error                                                                                    |
 | `It answers 403`, or the live site's API answers 403                                                           | The Free tier's 60 CPU minutes for the day have run out                                                                                                                                             | Wait until the next day (UTC), then select **Re-run all jobs**, because the tested files may have been deleted by then. Usage is in the Azure portal, under the App Service plan's **Quotas**                                                                                                                                          |
+| `The Operations API did not answer with the new version`, and its last answer was 503 or 000                   | The API couldn't start, often because a sign-in key is missing. The key may be new, or the vault was deleted for good                                                                               | In the Azure portal, open the App Service's **Log stream**. If it names `SignIn:SigningKey` or `SignIn:EncryptionKey`, do steps 7.1 and 7.2, then re-run the workflow                                                                                                                                                                  |
+| The accounts API answers 401                                                                                   | `Accounts--ApiKey` is missing, Postman has another key, or the API started before you changed the key                                                                                               | Do the check in step 7.3, [restart the API](#restart-the-api), and copy the key into Postman again                                                                                                                                                                                                                                     |
+| `We're having trouble signing you in` every time, not only after a quiet period                                | The API can't reach the database, or the month's free database allowance has run out                                                                                                                | Do step 6.5. If it prints `1` twice, look at **Free monthly vCore amount** on the database's **Overview** in the Azure portal                                                                                                                                                                                                          |
+| `Username or password is incorrect.` for a password that is right                                              | 5 wrong passwords in a row locked the account for 15 minutes                                                                                                                                        | Wait 15 minutes, or set a new password as in step 7.4                                                                                                                                                                                                                                                                                  |
+| `Step failed: Register the Operations Portal` or `Step failed: Delete old sign-in records`                     | Azure may have dropped the connection                                                                                                                                                               | Re-run the workflow, which is safe. The site stays on its previous version until then                                                                                                                                                                                                                                                  |
 | `There is no previous version to put back.`                                                                    | The first deployment failed                                                                                                                                                                         | Fix the error above it, then re-run the workflow                                                                                                                                                                                                                                                                                       |
 | A deployment failed, the previous version is back, but an Azure setting is still wrong                         | A failed run puts back the two apps, not the settings that Terraform had already changed                                                                                                            | Revert the pull request that caused it. Merging the revert deploys again and puts the settings back                                                                                                                                                                                                                                    |
 | The newest merge's deploy job was cancelled, and its version isn't live                                        | Only one deployment can wait while another runs. An older run started waiting later and took its place                                                                                              | Open the newest merge's run and select **Re-run all jobs**                                                                                                                                                                                                                                                                             |
@@ -813,36 +983,7 @@ Don't cancel a deploy job while it is running, even if it looks stuck. It stops 
 3. If the run reports `Error acquiring the state lock` or `already exists`, do the fix in that error's row above, then select **Re-run all jobs** again.
 4. If the run fails for another reason, revert the pull request that it was deploying and merge the revert. Don't rely on the failed run to put everything back: the cancelled run may already have switched the Operations web, and then the new version counts as its previous one.
 
-**Check:** the live address shows the greeting, and the run's summary says `The new version is live on Azure`. If the job was cancelled at the very end, the summary is missing and the deploy job's log says `this version is already live` instead.
-
-### Revert the database and Key Vault
-
-The revert also removes this section from the guide. **Keep this page open until you finish**, or use the copy of these steps in the description of [pull request #35](https://github.com/davidderf/downs-shipping-demo/pull/35).
-
-Reverting that pull request deletes the database with everything in it, and the Key Vault for good. The deploy identity may not do that, so do it yourself before you merge the revert:
-
-1. Start the revert on a new branch. GitHub's **Revert** button can't do it, because later pull requests changed the same parts of two documents.
-
-   ```bash
-   git fetch origin
-   git switch -c chore/revert-database-and-key-vault origin/main
-   git revert --no-edit 104af77
-   ```
-
-   It stops at conflicts in this guide and in [project-context.md](../docs/references/project-context.md). In each conflict, keep the lower part, which is the text from before the database (**Accept Incoming Change** in VS Code). Then add back anything from the upper part that isn't about the database or the Key Vault. If any other file conflicts, stop: later code uses the database, so this revert is no longer enough.
-
-2. Finish the revert and push it. Open a pull request from the branch on GitHub, but don't merge it yet.
-
-   ```bash
-   git add infrastructure/README.md docs/references/project-context.md
-   git -c core.editor=true revert --continue
-   git push -u origin chore/revert-database-and-key-vault
-   ```
-
-3. Do step 1.3, then step 6.1 from that branch. The plan says `0 to add, 1 to change, 6 to destroy`. Ignore the numbers in that branch's copy of the guide, which are for a new site.
-4. Merge the revert.
-
-**Check:** the deployment of the revert succeeds, and the live site shows the greeting.
+**Check:** the live address shows the sign-in page, and the run's summary says `The new version is live on Azure`. If the job was cancelled at the very end, the summary is missing and the deploy job's log says `this version is already live` instead.
 
 ### Link the API to its identity again
 
@@ -924,15 +1065,15 @@ To switch the Operations web on again, use either of these:
   | Insecure connections | Not allowed                         |
   | Target port          | `8080`                              |
 
-**Check:** the live address shows the greeting again.
+**Check:** the live address shows the sign-in page again.
 
 The next merge that changes more than documentation also switches it on, however you switched it off.
 
-## 8. Remove everything
+## 9. Remove everything
 
-To remove only the site and keep the setup, do step 8.1. The next merge to `main` then creates the site again, even if it changes only documentation, and the Operations web gets a new address. To keep the site removed, do step 8.2 too, before anything is merged.
+To remove only the site and keep the setup, do step 9.1. The next merge to `main` then creates the site again, even if it changes only documentation, and the Operations web gets a new address. To keep the site removed, do step 9.2 too, before anything is merged.
 
-### 8.1 Remove the site
+### 9.1 Remove the site
 
 Do step 1.3, then the first block and the `init` command of step 6.1. Then:
 
@@ -944,15 +1085,17 @@ This can take 20 to 30 minutes. It deletes the database with everything in it.
 
 **Check:** it ends with `Destroy complete!`
 
-Azure keeps the deleted Key Vault, with its secrets, for 7 days. If the site is created again in that time, it gets the same vault back. To delete the vault for good now, which can't be undone:
+Azure keeps the deleted Key Vault, with its secrets, for 7 days. If the site is created again in that time, it gets the same vault back, with its keys. Your own access to its secrets isn't recovered, so do step 7.1 again if you need it. The accounts were in the database, so create them again as in step 7.4. To delete the vault for good now, which can't be undone:
 
 ```bash
 az keyvault purge --name dmd-downs-wus2-kv --location "$LOCATION"
 ```
 
+Before the site can be deployed again, its new vault then needs new keys. The first deployment creates the vault and fails, then you do steps 7.1 to 7.3 and select **Re-run all jobs**.
+
 **Check:** `az keyvault list-deleted --query "[].name"` doesn't list it.
 
-### 8.2 Remove the GitHub settings
+### 9.2 Remove the GitHub settings
 
 ```bash
 for name in AZURE_SUBSCRIPTION_ID AZURE_TENANT_ID AZURE_PREVIEW_CLIENT_ID AZURE_DEPLOY_CLIENT_ID BUDGET_ALERT_EMAIL; do
@@ -967,7 +1110,7 @@ done
 
 **Check:** `gh secret list` and `gh variable list` no longer show them.
 
-### 8.3 Remove the access in Azure
+### 9.3 Remove the access in Azure
 
 ```bash
 az lock delete --name keep-terraform-state --resource-group "$RESOURCE_GROUP" \
@@ -989,16 +1132,16 @@ az role definition delete --name "DOWNS Deleted Vault Lookup" --scope "$SUBSCRIP
 
 **Check:** `az_value resource list --resource-group "$RESOURCE_GROUP" --query "[].name"` lists only the storage account.
 
-### 8.4 Remove the state storage
+### 9.4 Remove the state storage
 
-Only do this after step 8.1. Without the state, Terraform can't remove the site for you.
+Only do this after step 9.1. Without the state, Terraform can't remove the site for you.
 
 ```bash
 az storage account delete --name "$STORAGE_ACCOUNT" --resource-group "$RESOURCE_GROUP"
 ```
 
-**Check:** the command in step 8.3's check lists nothing. The resource group itself stays.
+**Check:** the command in step 9.3's check lists nothing. The resource group itself stays.
 
-### 8.5 Remove the package
+### 9.5 Remove the package
 
 **Where:** the [package's page](https://github.com/users/davidderf/packages/container/package/downs-operations-web) on GitHub. Select **Package settings**, then **Delete this package** under **Danger Zone**.

@@ -27,6 +27,25 @@ public sealed class StartupTests
     }
 
     [Theory]
+    [InlineData("KeyVault:Address", "not-an-address")]
+    [InlineData("KeyVault:Address", "http://vault.example.com")]
+    [InlineData("KeyVault:IdentityClientId", "")]
+    public void Startup_WithoutAUsableKeyVaultSetting_NamesIt(string name, string value)
+    {
+        using var factory = PortalApi
+            .Create()
+            .WithWebHostBuilder(host =>
+                host.UseSetting("KeyVault:Address", "https://vault.example.com")
+                    .UseSetting("KeyVault:IdentityClientId", Guid.Empty.ToString())
+                    .UseSetting(name, value)
+            );
+
+        var exception = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+
+        Assert.Contains(name, exception.Message);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("*")]
     [InlineData("https://*")]

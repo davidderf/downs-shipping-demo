@@ -50,6 +50,7 @@ mock_resource "azurerm_mssql_server" {
 
 mock_resource "azurerm_key_vault" {
   defaults = {
-    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test-rg/providers/Microsoft.KeyVault/vaults/test-kv"
+    id        = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/test-rg/providers/Microsoft.KeyVault/vaults/test-kv"
+    vault_uri = "https://vault.example.com/"
   }
 }

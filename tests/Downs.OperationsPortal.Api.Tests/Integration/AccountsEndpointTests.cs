@@ -274,6 +274,41 @@ public sealed class AccountsEndpointTests(SqlServerFixture sqlServer)
         }
     }
 
+    [Fact]
+    public async Task Requests_ThroughAzure_AreCountedForEachCaller()
+    {
+        // Azure's own setting for this, ASPNETCORE_FORWARDEDHEADERS_ENABLED, is set by Terraform
+        using var factory = PortalApi
+            .Create()
+            .WithWebHostBuilder(host => host.UseSetting("ForwardedHeaders_Enabled", "true"));
+
+        for (var count = 1; count <= 10; count++)
+        {
+            Assert.Equal(401, await SendForAsync("192.0.2.1:50000"));
+        }
+
+        Assert.Equal(429, await SendForAsync("192.0.2.1:50001"));
+        // Azure adds the real address last, so a made-up one before it changes nothing
+        Assert.Equal(429, await SendForAsync("192.0.2.3, 192.0.2.1:50002"));
+        Assert.Equal(401, await SendForAsync("192.0.2.2:50000"));
+
+        async Task<int> SendForAsync(string forwardedFor)
+        {
+            var context = await factory.Server.SendAsync(
+                context =>
+                {
+                    context.Connection.RemoteIpAddress = IPAddress.Parse("169.254.0.1");
+                    context.Request.Method = "POST";
+                    context.Request.Path = Accounts;
+                    context.Request.Headers["X-Forwarded-For"] = forwardedFor;
+                    context.Request.Headers[KeyHeader] = "wrong-key";
+                },
+                TestContext.Current.CancellationToken
+            );
+            return context.Response.StatusCode;
+        }
+    }
+
     [Theory]
     [InlineData("POST", Accounts, "Failed to create an account")]
     [InlineData("PUT", AccountPassword, "Failed to set an account's password")]
