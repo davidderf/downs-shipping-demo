@@ -1,3 +1,4 @@
+using Downs.Shared.Logging;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 

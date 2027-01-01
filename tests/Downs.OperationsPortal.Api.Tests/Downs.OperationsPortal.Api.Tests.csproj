@@ -15,5 +15,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\apps\operations-portal\api\Downs.OperationsPortal.Api.csproj" />
+    <ProjectReference Include="..\Downs.Testing\Downs.Testing.csproj" />
   </ItemGroup>
 </Project>

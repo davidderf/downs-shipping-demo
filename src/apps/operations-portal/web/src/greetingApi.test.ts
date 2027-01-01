@@ -14,11 +14,13 @@ describe('fetchGreeting', () => {
       window.downsConfig = { apiBaseUrl }
       const fakeFetch = stubFetch(Response.json({ message: 'Hello' }))
 
-      await expect(fetchGreeting()).resolves.toBe('Hello')
+      await expect(fetchGreeting('access-token')).resolves.toBe('Hello')
 
       expect(String(fakeFetch.mock.calls[0][0])).toBe(
         'http://localhost:5080/api/greeting',
       )
+      const headers = new Headers(fakeFetch.mock.calls[0][1]?.headers)
+      expect(headers.get('Authorization')).toBe('Bearer access-token')
     },
   )
 
@@ -35,7 +37,7 @@ describe('fetchGreeting', () => {
   ])('rejects %s', async (_case, createResponse) => {
     stubFetch(createResponse())
 
-    await expect(fetchGreeting()).rejects.toThrow()
+    await expect(fetchGreeting('access-token')).rejects.toThrow()
   })
 
   describe('when the API is too slow', () => {
@@ -53,7 +55,7 @@ describe('fetchGreeting', () => {
       const { controller, createTimeout } = stubTimeout()
       const fakeFetch = stubFetch(Response.json({ message: 'Hello' }))
 
-      await fetchGreeting()
+      await fetchGreeting('access-token')
 
       expect(createTimeout).toHaveBeenCalledWith(60_000)
       expect(fakeFetch.mock.calls[0][1]?.signal).toBe(controller.signal)
@@ -73,7 +75,7 @@ describe('fetchGreeting', () => {
         ),
       )
 
-      const greeting = fetchGreeting()
+      const greeting = fetchGreeting('access-token')
       controller.abort(timeoutError)
 
       await expect(greeting).rejects.toBe(timeoutError)
@@ -100,7 +102,7 @@ describe('fetchGreeting', () => {
         }),
       )
 
-      const greeting = fetchGreeting()
+      const greeting = fetchGreeting('access-token')
       await readingStarted
       controller.abort(timeoutError)
 
@@ -112,6 +114,6 @@ describe('fetchGreeting', () => {
     delete window.downsConfig
     stubFetch(Response.json({ message: 'Hello' }))
 
-    await expect(fetchGreeting()).rejects.toThrow()
+    await expect(fetchGreeting('access-token')).rejects.toThrow()
   })
 })

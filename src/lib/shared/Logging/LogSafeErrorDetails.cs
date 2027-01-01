@@ -1,12 +1,11 @@
 using System.Diagnostics;
 
-namespace Downs.Database.Config;
+namespace Downs.Shared.Logging;
 
 /// <summary>
-/// Describes an error without its message, which can hold a server name, an address or an ID.
-/// The logs are public.
+/// Describes an error without its message, which can hold customer data, a server name or an ID.
 /// </summary>
-internal static class LogSafeErrorDetails
+public static class LogSafeErrorDetails
 {
     /// <summary>The error's type, then the type of each error inside it.</summary>
     public static string ListTypes(Exception exception) =>

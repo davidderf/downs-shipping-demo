@@ -48,8 +48,20 @@ resource "azurerm_linux_web_app" "operations_api" {
   }
 
   app_settings = {
-    PortalOrigin             = local.operations_web_url
-    WEBSITE_RUN_FROM_PACKAGE = "1"
+    # Tells the API who is calling and that they used HTTPS, because Azure's proxy is in between
+    ASPNETCORE_FORWARDEDHEADERS_ENABLED = "true"
+    ConnectionStrings__Downs = join(";", [
+      "Server=tcp:${azurerm_mssql_server.downs.fully_qualified_domain_name},1433",
+      "Database=${azapi_resource.database.name}",
+      "Authentication=Active Directory Managed Identity",
+      "User ID=${azurerm_user_assigned_identity.operations_api.client_id}",
+      "Encrypt=True",
+    ])
+    # The sign-in keys and the accounts key are only in the vault. The setup guide creates them
+    KeyVault__Address          = azurerm_key_vault.downs.vault_uri
+    KeyVault__IdentityClientId = azurerm_user_assigned_identity.operations_api.client_id
+    PortalOrigin               = local.operations_web_url
+    WEBSITE_RUN_FROM_PACKAGE   = "1"
   }
 
   lifecycle {

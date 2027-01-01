@@ -1,0 +1,7 @@
+@page "/sign-in/trouble"
+@model TroubleModel
+@{
+    Layout = "_SignInLayout";
+}
+@await Html.PartialAsync("_Problem", Downs.SignIn.Models.Messages.Trouble)
+<a class="button" href="@Model.ReturnAddress">Try again</a>

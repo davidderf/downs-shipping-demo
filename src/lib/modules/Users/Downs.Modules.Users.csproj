@@ -8,11 +8,18 @@
       Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore"
       Version="10.0.16"
     />
+    <!-- Not used directly. OpenIddict brings an older version with a known vulnerability -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference
       Include="Microsoft.EntityFrameworkCore.Design"
       Version="10.0.16"
       PrivateAssets="all"
     />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\Downs.Shared.csproj" />
   </ItemGroup>
 </Project>

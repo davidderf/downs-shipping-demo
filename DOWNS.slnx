@@ -2,6 +2,8 @@
   <Folder Name="/src/">
     <Project Path="src/apps/operations-portal/api/Downs.OperationsPortal.Api.csproj" />
     <Project Path="src/database-config/Downs.Database.Config.csproj" />
+    <Project Path="src/lib/shared/Downs.Shared.csproj" />
+    <Project Path="src/lib/sign-in/Downs.SignIn.csproj" />
     <Project Path="src/lib/modules/Users/Downs.Modules.Users.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -9,6 +11,7 @@
     <Project Path="tests/Downs.Database.Config.Tests/Downs.Database.Config.Tests.csproj" />
     <Project Path="tests/Downs.Modules.Users.Tests/Downs.Modules.Users.Tests.csproj" />
     <Project Path="tests/Downs.OperationsPortal.Api.Tests/Downs.OperationsPortal.Api.Tests.csproj" />
+    <Project Path="tests/Downs.SignIn.Tests/Downs.SignIn.Tests.csproj" />
     <Project Path="tests/Downs.Testing/Downs.Testing.csproj" />
   </Folder>
 </Solution>

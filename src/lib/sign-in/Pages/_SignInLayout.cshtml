@@ -1,0 +1,25 @@
+@inject Downs.SignIn.Models.SignInSettings Settings
+@{
+    var heading = $"{ViewData["Action"] ?? "Sign in to"} {Settings.PortalName}";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@heading</title>
+    <link rel="icon" href="@Settings.LogoPath" type="image/svg+xml">
+    @foreach (var path in Settings.StylesheetPaths)
+    {
+        <link rel="stylesheet" href="@path">
+    }
+    <link rel="stylesheet" href="/_content/Downs.SignIn/sign-in.css">
+</head>
+<body>
+    <main>
+        <img src="@Settings.LogoPath" alt="">
+        <h1>@heading</h1>
+        @RenderBody()
+    </main>
+</body>
+</html>

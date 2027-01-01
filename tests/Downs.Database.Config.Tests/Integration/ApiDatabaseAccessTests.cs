@@ -18,8 +18,8 @@ public sealed class ApiDatabaseAccessTests(SqlServerFixture sqlServer)
     private const string InsertUser = """
         INSERT INTO users.AspNetUsers
             (Id, Email, EmailConfirmed, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled,
-             AccessFailedCount)
-        VALUES (NEWID(), 'pat@example.com', 0, 0, 0, 0, 0)
+             AccessFailedCount, FirstName, LastName)
+        VALUES (NEWID(), 'pat@example.com', 0, 0, 0, 0, 0, 'Pat', 'Example')
         """;
 
     private static readonly string[] ApiRoles = ["db_datareader", "db_datawriter"];
