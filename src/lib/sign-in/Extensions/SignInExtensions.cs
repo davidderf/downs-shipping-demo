@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using OpenIddict.Server.AspNetCore;
 using OpenIddict.Validation.AspNetCore;
 using static OpenIddict.Server.OpenIddictServerEvents;
@@ -38,7 +37,7 @@ public static class SignInExtensions
         services.AddOpenIddictServer(settings);
         services.AddCookies();
         services.AddClosedByDefault();
-        services.AddLogging(HidePrivateValues);
+        services.HidePrivateLogs();
         return services;
     }
 
@@ -172,18 +171,5 @@ public static class SignInExtensions
             .AddAuthorizationBuilder()
             .SetDefaultPolicy(needsAccessToken)
             .SetFallbackPolicy(needsAccessToken);
-    }
-
-    // In code, so that no environment's settings can turn these logs on. They can hold tokens,
-    // addresses with codes, and what someone entered
-    private static void HidePrivateValues(ILoggingBuilder logging)
-    {
-        logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
-        logging.AddFilter("OpenIddict", LogLevel.Warning);
-        // Warns on every sign-in page that it replaced our cache header, although both say no-store
-        logging.AddFilter("Microsoft.AspNetCore.Antiforgery", LogLevel.Error);
-        // These log exceptions that our own code also logs, without their messages
-        logging.AddFilter("OpenIddict.Server.OpenIddictServerDispatcher", LogLevel.None);
-        logging.AddFilter("OpenIddict.Validation.OpenIddictValidationDispatcher", LogLevel.None);
     }
 }

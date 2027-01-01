@@ -38,6 +38,11 @@ internal sealed class SignInHost : IAsyncDisposable
         var builder = WebApplication.CreateBuilder(
             new WebApplicationOptions { EnvironmentName = options.Environment }
         );
+        if (options.TraceSetting is not null)
+        {
+            builder.Configuration[options.TraceSetting] = nameof(LogLevel.Trace);
+        }
+
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders().SetMinimumLevel(LogLevel.Trace).AddProvider(Logs);
         builder
@@ -150,4 +155,7 @@ internal sealed record SignInHostOptions
     public string ApiAudience { get; init; } = "example-api";
 
     public RSA? SigningKey { get; init; }
+
+    /// <summary>A log setting to turn up as far as it goes.</summary>
+    public string? TraceSetting { get; init; }
 }

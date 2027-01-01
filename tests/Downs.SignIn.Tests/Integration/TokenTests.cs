@@ -131,10 +131,18 @@ public sealed class TokenTests(SqlServerFixture sqlServer)
         Assert.Equal(HttpStatusCode.Unauthorized, await CallAsync(browser, token));
     }
 
-    [Fact]
-    public async Task Logs_AtDebug_HoldNothingPrivate()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Logging:LogLevel:Microsoft.AspNetCore.Hosting")]
+    [InlineData("Logging:LogLevel:OpenIddict.Server.OpenIddictServerDispatcher")]
+    // Settings for one log destination win over those for all of them
+    [InlineData("Logging:Downs.Testing.CapturingLoggerProvider:LogLevel:Default")]
+    public async Task Logs_WithAnySettings_HoldNothingPrivate(string? traceSetting)
     {
-        await using var host = await SignInHost.StartAsync(sqlServer);
+        await using var host = await SignInHost.StartAsync(
+            sqlServer,
+            new() { TraceSetting = traceSetting }
+        );
         using var browser = host.OpenBrowser();
         var signInPage = await browser.BrowseAsync(browser.CreateAuthorizeAddress());
         await host.SendRefusedFormAsync(browser, signInPage, "nobody.example");
