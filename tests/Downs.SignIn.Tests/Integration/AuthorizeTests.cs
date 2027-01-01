@@ -145,6 +145,44 @@ public sealed class AuthorizeTests(SqlServerFixture sqlServer)
         Assert.Contains(TroubleMessage, troublePage.Html);
     }
 
+    [Theory]
+    [InlineData(false, "Sign-in request cancelled, the browser stopped waiting")]
+    [InlineData(true, "Sign-in cancelled, the browser stopped waiting")]
+    public async Task BrowserStopsWaiting_IsNotAnError(bool isSendingForm, string expectedLog)
+    {
+        await using var host = await SignInHost.StartAsync(sqlServer);
+        using var browser = host.OpenBrowser();
+        var page = await browser.BrowseAsync(browser.CreateAuthorizeAddress());
+        if (!isSendingForm)
+        {
+            // Only a browser with a cookie needs the database here
+            await browser.SignInAsync();
+        }
+
+        using var silentServer = new TcpListener(IPAddress.Loopback, 0);
+        silentServer.Start();
+        host.FreezeDatabase((IPEndPoint)silentServer.LocalEndpoint);
+
+        var answer = isSendingForm
+            ? browser.SendFormAsync(page)
+            : browser.OpenAsync(browser.CreateAuthorizeAddress());
+        using var connection = await silentServer
+            .AcceptTcpClientAsync(TestContext.Current.CancellationToken)
+            .AsTask()
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        // Closes the browser, which abandons its request
+        browser.Dispose();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => answer);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!host.Logs.Entries.Contains((LogLevel.Information, expectedLog)))
+        {
+            await Task.Delay(10, limit.Token);
+        }
+
+        Assert.DoesNotContain(host.Logs.Entries, entry => entry.Level >= LogLevel.Error);
+    }
+
     [Fact]
     public async Task Token_WithoutDatabase_IsAServerErrorAndNotARefusal()
     {

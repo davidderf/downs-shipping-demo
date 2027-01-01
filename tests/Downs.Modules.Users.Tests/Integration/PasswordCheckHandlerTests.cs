@@ -3,7 +3,9 @@ using Downs.Modules.Users.Database.Models;
 using Downs.Modules.Users.Handlers;
 using Downs.Modules.Users.Models;
 using Downs.Testing;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -104,6 +106,24 @@ public sealed class PasswordCheckHandlerTests(SqlServerFixture sqlServer)
         Assert.Single(host.Logs.Entries, entry => entry.Level == LogLevel.Warning);
     }
 
+    [Theory]
+    [InlineData(Password)]
+    [InlineData(WrongPassword)]
+    public async Task Check_AccountNeverStopsChanging_FailsAndAcceptsNobody(string password)
+    {
+        var changes = new AccountAlwaysChanging();
+        await using var host = await StartWithPatAsync(configure: services =>
+            services.AddSingleton<IUserValidator<User>>(changes)
+        );
+        // Without a wrong password first, a correct one has nothing to save
+        await EnterWrongPasswordsAsync(host, 1);
+        changes.IsOn = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CheckAsync(host, password));
+
+        Assert.Equal(10, changes.FailedSaves);
+    }
+
     [Fact]
     public async Task Check_AccountLocks_LogsOneWarningWithTheId()
     {
@@ -124,9 +144,12 @@ public sealed class PasswordCheckHandlerTests(SqlServerFixture sqlServer)
         );
     }
 
-    private async Task<UsersModuleHost> StartWithPatAsync(string password = Password)
+    private async Task<UsersModuleHost> StartWithPatAsync(
+        string password = Password,
+        Action<IServiceCollection>? configure = null
+    )
     {
-        var host = await UsersModuleHost.StartAsync(sqlServer);
+        var host = await UsersModuleHost.StartAsync(sqlServer, configure);
         var result = await host.RunAsync<AccountsHandler, CreateAccountResult>(handler =>
             handler.CreateAsync(new("pat.example", "Pat", "Example", password))
         );

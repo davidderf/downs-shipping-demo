@@ -203,6 +203,24 @@ public sealed class AccountsHandlerTests(SqlServerFixture sqlServer)
         Assert.True(await HasPasswordAsync(host, "a new long password"));
     }
 
+    [Fact]
+    public async Task SetPassword_AccountNeverStopsChanging_FailsAndKeepsTheOldPassword()
+    {
+        var changes = new AccountAlwaysChanging();
+        await using var host = await UsersModuleHost.StartAsync(sqlServer, services =>
+            services.AddSingleton<IUserValidator<User>>(changes)
+        );
+        await CreateAsync(host, Pat);
+        changes.IsOn = true;
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            SetPasswordAsync(host, "pat.example", "a new long password")
+        );
+
+        Assert.Equal("Identity could not set a password: ConcurrencyFailure", exception.Message);
+        Assert.True(await HasPasswordAsync(host, Password));
+    }
+
     [Theory]
     [InlineData("nobody.example", "a new long password")]
     [InlineData(null, "a new long password")]
